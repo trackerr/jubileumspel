@@ -257,17 +257,33 @@ function adressen(sdp) {
   const n = t => (sdp.match(new RegExp('typ ' + t, 'g')) || []).length;
   return `lokaal ${n('host')} (verborgen ${(sdp.match(/\.local /g) || []).length}), internet ${n('srflx')}`;
 }
-// bewaakt een verbinding en meldt duidelijk als die niet tot stand komt
+// Bewaakt een verbinding: houdt het toestel-object vast en laat onderin het verloop zien,
+// zodat bij problemen te zien is in welke stap het misgaat.
+const alleVerbindingen = [];
 function bewaak(pc, isOpen) {
-  let gemeld = false;
-  const mislukt = () => {
-    if (gemeld || isOpen()) return;
-    gemeld = true;
-    const l = pc.localDescription, r = pc.remoteDescription;
-    melding(`Verbinden lukt niet: de toestellen kunnen elkaar niet rechtstreeks bereiken. Zet beide op dezelfde wifi (geen gastnetwerk, geen VPN) en maak een nieuwe uitnodiging. [dit toestel: ${l ? adressen(l.sdp) : '-'} | ander: ${r ? adressen(r.sdp) : '-'} | ${pc.iceConnectionState}]`, true);
+  alleVerbindingen.push(pc);
+  const t0 = Date.now(), sec = () => Math.round((Date.now() - t0) / 1000), verloop = [];
+  let gemeld = false, klaar = false;
+  const toon = () => {
+    if (klaar) return;
+    const el = $('#diag');
+    if (isOpen()) { klaar = true; el.classList.add('hidden'); return; }
+    const dtls = pc.sctp && pc.sctp.transport ? pc.sctp.transport.state : '-';
+    el.textContent = `${verloop.join(' ')} | nu: ice ${pc.iceConnectionState}, dtls ${dtls}, ${sec()}s`;
+    el.classList.remove('hidden');
   };
-  pc.addEventListener('iceconnectionstatechange', () => { if (pc.iceConnectionState === 'failed') mislukt(); });
-  pc.bewaakStart = () => setTimeout(mislukt, 20000);
+  pc.addEventListener('iceconnectionstatechange', () => {
+    verloop.push(pc.iceConnectionState + '@' + sec());
+    if (pc.iceConnectionState === 'failed' && !gemeld && !isOpen()) {
+      gemeld = true;
+      const l = pc.localDescription, r = pc.remoteDescription;
+      melding(`Verbinden lukt niet. Maak een foto van dit scherm. [dit toestel: ${l ? adressen(l.sdp) : '-'} | ander: ${r ? adressen(r.sdp) : '-'}]`, true);
+    }
+    toon();
+  });
+  pc.addEventListener('connectionstatechange', toon);
+  setInterval(toon, 1000);
+  pc.bewaakStart = () => {};
 }
 const BASIS = location.origin + location.pathname;
 const conns = [], wachtend = {};
@@ -313,9 +329,10 @@ function startHost(c, naam, oud) {
 // Met cameratoestemming geeft de browser het echte wifi-adres vrij in plaats van een schuilnaam
 // die veel routers niet doorgeven. De spelleider heeft de camera toch nodig om het antwoord te scannen.
 async function metCamera(werk) {
-  let str = null;
-  try { str = await navigator.mediaDevices.getUserMedia({ video: true }); } catch (e) {}
-  try { return await werk(); } finally { if (str) str.getTracks().forEach(t => t.stop()); }
+  let str = null, voorbij = false;
+  const vraag = navigator.mediaDevices ? navigator.mediaDevices.getUserMedia({ video: true }).then(x => { if (voorbij) x.getTracks().forEach(t => t.stop()); else str = x; }).catch(() => {}) : Promise.resolve();
+  await Promise.race([vraag, new Promise(r => setTimeout(r, 10000))]);   // niet eindeloos wachten als er geen antwoord komt
+  try { return await werk(); } finally { voorbij = true; if (str) str.getTracks().forEach(t => t.stop()); }
 }
 async function nodigUit() {
   const id = Math.random().toString(36).slice(2, 6);
@@ -359,7 +376,10 @@ async function beantwoord(u, naam) {
     dc.onclose = () => melding('Verbinding verbroken. Vraag de spelleider om een nieuwe uitnodiging.', true);
   };
   await pc.setRemoteDescription({ type: 'offer', sdp: o.s });
-  await pc.setLocalDescription(await pc.createAnswer());
+  // De speler wacht passief: de spelleider begint de beveiligde verbinding pas als hij het antwoord heeft.
+  // Anders probeert de speler het al tijdens het scannen en geeft hij op voordat de spelleider klaar is.
+  const antw = await pc.createAnswer();
+  await pc.setLocalDescription({ type: 'answer', sdp: antw.sdp.replace(/a=setup:active/g, 'a=setup:passive') });
   await iceKlaar(pc);
   return BASIS + '#a=' + await pak({ i: o.i, s: pc.localDescription.sdp });
 }
