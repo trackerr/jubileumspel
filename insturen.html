@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stuur je verhaal in</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#14213d;color:#f1f1f1}
+main{max-width:480px;margin:0 auto;padding:1.2rem;display:grid;gap:1rem}
+h1{color:#ffd166;margin:.3em 0 0;font-size:1.7rem}
+p{color:#cbd5e1;margin:0}
+label{font-size:.85rem;color:#cbd5e1;display:grid;gap:.3rem}
+input,textarea,select{font:inherit;width:100%;padding:.75em;border-radius:12px;border:2px solid #33456e;background:#0d1730;color:#fff}
+textarea{min-height:9em;resize:vertical}
+button{font:inherit;font-weight:600;border:0;border-radius:12px;padding:.9em;background:#25d366;color:#fff;cursor:pointer}
+button.sec{background:#33456e}
+.blok{background:#1c2b52;border-radius:16px;padding:1rem;display:grid;gap:.8rem}
+small{color:#94a3b8}
+</style>
+</head>
+<body>
+<main>
+  <h1 id="t"></h1>
+  <p>Ken jij een mooi verhaal, een blunder of een weetje over de jubilaris? Stuur het in. De leukste inzendingen worden kaarten in het spel.</p>
+  <div class="blok">
+    <label>Jouw naam<input id="naam" maxlength="40"></label>
+    <label>Soort
+      <select id="soort"><option>Anekdote</option><option>Weetje</option><option>Blunder</option><option>Mooie herinnering</option></select>
+    </label>
+    <label>Wanneer ongeveer? (mag leeg)<input id="jaar" maxlength="30" placeholder="Bijv. zomer 2009"></label>
+    <label>Jouw verhaal<textarea id="tekst" maxlength="1500"></textarea></label>
+    <button id="wa">Verstuur via WhatsApp</button>
+    <button id="mail" class="sec">Verstuur via e-mail</button>
+    <small>Heb je er een foto of filmpje bij? Stuur die daarna in hetzelfde gesprek mee.</small>
+  </div>
+</main>
+<script src="config.js"></script>
+<script>
+const C = window.SPEL, $ = s => document.querySelector(s), o = C.organisator || {};
+$('#t').textContent = 'Jouw verhaal voor ' + C.titel;
+$('#naam').value = localStorage.jubNaam || '';
+function bericht() {
+  const n = $('#naam').value.trim(), t = $('#tekst').value.trim();
+  if (!n || !t) { alert('Vul je naam en je verhaal in.'); return null; }
+  localStorage.jubNaam = n;
+  return `Inzending voor ${C.titel}\nVan: ${n}\nSoort: ${$('#soort').value}\nWanneer: ${$('#jaar').value.trim() || '-'}\n\n${t}`;
+}
+$('#wa').onclick = () => { const b = bericht(); if (b) window.open('https://wa.me/' + (o.whatsapp || '') + '?text=' + encodeURIComponent(b), '_blank'); };
+$('#mail').onclick = () => { const b = bericht(); if (b) location.href = 'mailto:' + (o.email || '') + '?subject=' + encodeURIComponent('Inzending ' + C.titel) + '&body=' + encodeURIComponent(b); };
+</script>
+</body>
+</html>
