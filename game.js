@@ -1,6 +1,6 @@
 'use strict';
 // Jubileumspel - de host houdt de spelstand bij, de andere spelers sturen acties en krijgen de stand terug.
-const VERSIE = 'v8';
+const VERSIE = 'v9';
 const C = window.SPEL;
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -326,6 +326,26 @@ function startHost(c, naam, oud) {
     if (oud && oud.players.length > 1) melding('Spel hersteld. Nodig de andere spelers opnieuw uit om ze terug te verbinden.', true);
   }
   handel(me, { t: 'join', name: naam });
+}
+// Nieuwe Android- en Chrome-versies laten een site pas met toestellen op het lokale netwerk praten
+// na toestemming. Zonder die toestemming komt de verbinding stil niet tot stand, dus we vragen er zelf om.
+async function lokaalNetwerk() {
+  if (LOKAAL || !navigator.permissions) return true;
+  let st = null;
+  for (const n of ['local-network', 'local-network-access']) { try { st = await navigator.permissions.query({ name: n }); break; } catch (e) {} }
+  if (!st || st.state === 'granted') return true;
+  const uitleg = 'Chrome mag nog niet met toestellen op je wifi praten. Tik links van het webadres op het instellingen-icoon, kies Machtigingen en sta "Lokaal netwerk" toe. Sta daarna ook de Android-vraag toe.';
+  if (st.state === 'denied') { melding(uitleg, true); return false; }
+  melding('Tik op "Toestaan" als je browser vraagt om toegang tot het lokale netwerk. Dat is nodig om de andere spelers te bereiken.', true);
+  const ac = new AbortController();
+  const gewijzigd = new Promise(r => { st.onchange = r; });
+  // een verzoek naar een lokaal adres laat de browser de toestemmingsvraag tonen
+  const poging = fetch('http://192.168.0.1:9/', { mode: 'no-cors', targetAddressSpace: 'local', signal: ac.signal }).catch(() => {});
+  await Promise.race([gewijzigd, poging.then(() => new Promise(r => setTimeout(r, 1500))), new Promise(r => setTimeout(r, 60000))]);
+  ac.abort();
+  if (st.state === 'granted') { melding(''); return true; }
+  melding(uitleg, true);
+  return false;
 }
 // Met cameratoestemming geeft de browser het echte wifi-adres vrij in plaats van een schuilnaam
 // die veel routers niet doorgeven. De spelleider heeft de camera toch nodig om het antwoord te scannen.
@@ -686,6 +706,7 @@ $('#bJoin').onclick = async () => {
   const n = naamOk(); if (!n) return;
   schudden(true);
   if (LOKAAL) return startClient($('#code').value.trim().toUpperCase(), n);
+  await lokaalNetwerk();
   try {
     antwLink = await beantwoord(UITN, n);
     $('#kJoin').classList.add('hidden'); $('#kNaam').classList.add('hidden'); $('#kAntw').classList.remove('hidden');
@@ -699,6 +720,7 @@ document.addEventListener('click', async e => {
   if (!e.target.closest('.nodig')) return;
   $('#qr').innerHTML = 'Uitnodiging maken...'; $('#antwIn').value = '';
   $('#nodigModal').classList.remove('hidden');
+  await lokaalNetwerk();
   nodigLink = await metCamera(nodigUit);
   qrIn('#qr', nodigLink);
 });
