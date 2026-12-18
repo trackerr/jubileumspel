@@ -23,7 +23,7 @@ let gezien = { rol: 0, kaart: 0 }, openVak = null, bezigMetRol = false;
 // ---------------------------------------------------------------- spelregels (host)
 function nieuweStand() {
   return { phase: 'lobby', host: me, players: [], owner: {}, level: {}, turn: 0, stage: 'roll', again: false,
-    doubles: 0, dice: [1, 1], pot: 0, log: [], card: null, rollSeq: 0, cardSeq: 0, winner: null };
+    doubles: 0, dice: [1, 1], pot: 0, trade: null, log: [], card: null, rollSeq: 0, cardSeq: 0, winner: null };
 }
 const log = t => { S.log.push(t); if (S.log.length > 30) S.log.shift(); };
 const actief = () => S.players.filter(p => !p.bankrupt);
@@ -33,6 +33,17 @@ function groepVol(st, i) {
   const g = C.vakken[i].groep, o = st.owner[i];
   return o != null && C.vakken.every((v, j) => v.groep !== g || st.owner[j] === o);
 }
+// een plek mag alleen geruild worden als er in die kleur geen slingers hangen
+function ruilbaar(st, i, pid) {
+  const v = C.vakken[i];
+  return !!v && st.owner[i] === pid && !(v.groep && C.vakken.some((w, j) => w.groep === v.groep && (st.level[j] || 0) > 0));
+}
+function ruilGeldig(t) {
+  const a = speler(t.from), b = speler(t.to);
+  return a && b && !a.bankrupt && !b.bankrupt && t.give.every(i => ruilbaar(S, i, a.id)) && t.get.every(i => ruilbaar(S, i, b.id))
+    && t.mg <= Math.max(a.cash, 0) && t.mv <= Math.max(b.cash, 0);
+}
+const ruilTekst = (lijst, bedrag) => [...lijst.map(i => C.vakken[i].naam), ...(bedrag ? [geld(bedrag)] : [])].join(', ') || 'niets';
 function huur(st, i) {
   const v = C.vakken[i], o = st.owner[i];
   if (v.type === 'special') {
@@ -92,7 +103,7 @@ function trek(p, stapel, diep) {
 }
 function rondAf(p) { S.stage = S.again && !p.bankrupt ? 'roll' : 'done'; }
 function volgende() {
-  S.doubles = 0; S.again = false;
+  S.doubles = 0; S.again = false; S.trade = null;
   for (let n = 0; n < 50; n++) {
     S.turn = (S.turn + 1) % S.players.length;
     const q = S.players[S.turn];
@@ -124,7 +135,7 @@ function handel(pid, a) {
       log(`Het spel begint! ${S.players[0].name} mag gooien`);
       break;
     case 'roll': {
-      if (!mijn || S.stage !== 'roll') return;
+      if (!mijn || S.stage !== 'roll' || S.trade) return;
       const d1 = rnd(), d2 = rnd(), dubbel = d1 === d2;
       S.dice = [d1, d2]; S.rollSeq++;
       S.doubles = dubbel ? S.doubles + 1 : 0;
@@ -167,11 +178,40 @@ function handel(pid, a) {
       }
       break;
     }
-    case 'end': if (!mijn || S.stage !== 'done' || p.cash < 0) return; volgende(); break;
+    case 'end': if (!mijn || S.stage !== 'done' || p.cash < 0 || S.trade) return; volgende(); break;
+    case 'ruil': {
+      if (!mijn || S.stage === 'buy' || S.trade) return;
+      const lijst = x => [...new Set(Array.isArray(x) ? x : [])].filter(Number.isInteger);
+      const bedrag = x => Math.max(0, Math.floor(Number(x) || 0));
+      const t = { from: pid, to: a.to, give: lijst(a.give), get: lijst(a.get), mg: bedrag(a.mg), mv: bedrag(a.mv) };
+      if (t.to === pid || !ruilGeldig(t) || !(t.give.length + t.get.length + t.mg + t.mv)) return;
+      S.trade = t;
+      log(`${p.name} stelt ${speler(t.to).name} een ruil voor`);
+      break;
+    }
+    case 'ruilja': {
+      const t = S.trade;
+      if (!t || t.to !== pid) return;
+      if (!ruilGeldig(t)) { S.trade = null; log('De ruil kan niet meer doorgaan'); break; }
+      const van = speler(t.from);
+      t.give.forEach(i => { S.owner[i] = p.id; });
+      t.get.forEach(i => { S.owner[i] = van.id; });
+      van.cash += t.mv - t.mg; p.cash += t.mg - t.mv;
+      log(`Ruil! ${van.name} geeft ${ruilTekst(t.give, t.mg)} en krijgt ${ruilTekst(t.get, t.mv)} van ${p.name}`);
+      S.trade = null;
+      break;
+    }
+    case 'ruilnee': {
+      const t = S.trade;
+      if (!t || (pid !== t.to && pid !== t.from)) return;
+      log(pid === t.to ? `${p.name} wijst de ruil af` : `${p.name} trekt het ruilvoorstel in`);
+      S.trade = null;
+      break;
+    }
     case 'bankrupt': {
       if (!mijn) return;
       Object.keys(S.owner).forEach(i => { if (S.owner[i] === pid) { delete S.owner[i]; delete S.level[i]; } });
-      p.bankrupt = true; p.cash = 0;
+      p.bankrupt = true; p.cash = 0; S.trade = null;
       log(`${p.name} is failliet en ligt uit het spel`);
       const over = actief();
       if (over.length === 1) { S.phase = 'end'; S.winner = over[0].name; log(`${over[0].name} wint het spel!`); }
@@ -396,19 +436,62 @@ function teken() {
   else if (cur.id !== me) {
     h = `<div class="beurt"><b>${esc(cur.name)}</b> is aan de beurt${cur.on ? '' : ' (offline)'}</div>`;
     if (isHost) h += '<button class="sec" data-act="force">Beurt overslaan</button>';
+  } else if (V.trade) {
+    h = `<div class="beurt">Wachten op antwoord van <b>${esc((V.players.find(p => p.id === V.trade.to) || {}).name || '?')}</b> op je ruilvoorstel</div><button class="sec" data-act="ruilnee">Voorstel intrekken</button>`;
   } else if (V.stage === 'roll') {
-    h = `<div class="beurt"><b>Jij bent aan de beurt!</b></div><button data-act="roll">🎲 Gooi (of schud je telefoon)</button>`;
+    h = `<div class="beurt"><b>Jij bent aan de beurt!</b></div><button data-act="roll">🎲 Gooi (of schud je telefoon)</button>${RUILKNOP}`;
   } else if (V.stage === 'buy') {
     const v = C.vakken[ik.pos];
     h = `<div class="beurt">${v.ico} <b>${esc(v.naam)}</b> is nog vrij</div>
       <button data-act="buy">Koop voor ${geld(v.prijs)}</button><button class="sec" data-act="pass">Niet kopen</button>`;
   } else if (ik.cash < 0) {
-    h = `<div class="beurt">Je staat ${geld(-ik.cash)} rood. Tik op je eigen vakken om te verkopen.</div><button class="rood" data-act="bankrupt">Ik geef op (failliet)</button>`;
-  } else h = `<div class="beurt">Klaar? Je kunt eerst nog slingers ophangen.</div><button data-act="end">Beurt klaar</button>`;
+    h = `<div class="beurt">Je staat ${geld(-ik.cash)} rood. Tik op je eigen vakken om te verkopen.</div>${RUILKNOP}<button class="rood" data-act="bankrupt">Ik geef op (failliet)</button>`;
+  } else h = `<div class="beurt">Klaar? Je kunt eerst nog slingers ophangen of ruilen.</div><button data-act="end">Beurt klaar</button>${RUILKNOP}`;
   $('#actie').innerHTML = h;
+  // ruilvoorstel voor mij?
+  const tr = V.trade, rv = $('#ruilVraag');
+  if (tr && tr.to === me && V.phase === 'play') {
+    const van = (V.players.find(p => p.id === tr.from) || {}).name || '?';
+    rv.innerHTML = `<div class="venster"><div class="kop">🤝 Ruilvoorstel van ${esc(van)}</div><div class="in">
+      <div><b>Jij krijgt:</b> ${esc(ruilTekst(tr.give, tr.mg))}</div><div><b>Jij geeft:</b> ${esc(ruilTekst(tr.get, tr.mv))}</div>
+      <button data-act="ruilja">Akkoord</button><button class="sec" data-act="ruilnee">Nee, bedankt</button></div></div>`;
+    rv.classList.remove('hidden');
+  } else rv.classList.add('hidden');
+  if (!(ik && cur.id === me && V.phase === 'play') || V.trade) $('#ruilModal').classList.add('hidden');
   if (openVak != null) tekenVak();
 }
 
+const RUILKNOP = '<button class="sec" id="bRuil">🤝 Ruilen</button>';
+function tekenRuil(met) {
+  const anderen = V.players.filter(p => p.id !== me && !p.bankrupt);
+  if (!anderen.length) return;
+  met = anderen.some(p => p.id === met) ? met : anderen[0].id;
+  const rij = (pid, soort) => C.vakken.map((v, i) => ruilbaar(V, i, pid)
+    ? `<label class="ri"><input type="checkbox" data-${soort}="${i}"><span style="width:.9em;height:.9em;border-radius:50%;background:${v.groep ? C.groepen[v.groep].kleur : '#999'}"></span>${v.ico} ${esc(v.naam)}</label>` : '').join('')
+    || '<div class="ri" style="opacity:.6">Geen plekken om te ruilen</div>';
+  $('#ruilIn').innerHTML = `<div class="kop">🤝 Ruilen</div><div class="in">
+    <label style="color:#14213d">Met wie?<select id="ruilMet">${anderen.map(p => `<option value="${p.id}" ${p.id === met ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
+    <h4>Jij geeft</h4>${rij(me, 'geef')}
+    <label style="color:#14213d">Geld erbij (${C.munt})<input type="number" id="ruilMg" min="0" step="10" inputmode="numeric" placeholder="0"></label>
+    <h4>Jij vraagt</h4>${rij(met, 'vraag')}
+    <label style="color:#14213d">Geld erbij (${C.munt})<input type="number" id="ruilMv" min="0" step="10" inputmode="numeric" placeholder="0"></label>
+    <button id="bRuilStuur">Stel voor</button><button class="sec" id="bRuilDicht">Annuleren</button></div>`;
+  $('#ruilModal').classList.remove('hidden');
+}
+document.addEventListener('change', e => { if (e.target.id === 'ruilMet') tekenRuil(e.target.value); });
+document.addEventListener('click', e => {
+  if (e.target.closest('#bRuil')) return tekenRuil();
+  if (e.target.closest('#bRuilDicht')) return $('#ruilModal').classList.add('hidden');
+  if (e.target.closest('#bRuilStuur')) {
+    const kies = s => [...document.querySelectorAll(`#ruilIn [data-${s}]:checked`)].map(x => +x.dataset[s]);
+    const t = { t: 'ruil', to: $('#ruilMet').value, give: kies('geef'), get: kies('vraag'), mg: +$('#ruilMg').value || 0, mv: +$('#ruilMv').value || 0 };
+    if (!(t.give.length + t.get.length + t.mg + t.mv)) return melding('Kies eerst wat je wilt ruilen.');
+    const ik = V.players.find(p => p.id === me), hij = V.players.find(p => p.id === t.to);
+    if (t.mg > Math.max(ik.cash, 0) || t.mv > Math.max(hij.cash, 0)) return melding('Zoveel geld is er niet.');
+    $('#ruilModal').classList.add('hidden');
+    doe(t);
+  }
+});
 function tekenLobby(ik) {
   $('#kCode').classList.toggle('hidden', !LOKAAL);
   $('#lCode').textContent = code;
