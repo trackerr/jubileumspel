@@ -251,13 +251,30 @@ function vergeet() { delete sessionStorage.jubRol; delete sessionStorage.jubCode
 
 // Verbinden zonder tussenstation: de spelleider maakt een uitnodiging met zijn verbindingsgegevens,
 // de speler stuurt een antwoord met de zijne terug. Daarna praten de apparaten rechtstreeks.
-const ICE = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
+const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }] };
+// telt welke soorten adressen een toestel aanbiedt: lokaal (zelfde netwerk) en internet
+function adressen(sdp) {
+  const n = t => (sdp.match(new RegExp('typ ' + t, 'g')) || []).length;
+  return `lokaal ${n('host')}, internet ${n('srflx')}`;
+}
+// bewaakt een verbinding en meldt duidelijk als die niet tot stand komt
+function bewaak(pc, isOpen) {
+  let gemeld = false;
+  const mislukt = () => {
+    if (gemeld || isOpen()) return;
+    gemeld = true;
+    const l = pc.localDescription, r = pc.remoteDescription;
+    melding(`Verbinden lukt niet: de toestellen kunnen elkaar niet rechtstreeks bereiken. Zet beide op dezelfde wifi (geen gastnetwerk, geen VPN) en maak een nieuwe uitnodiging. [dit toestel: ${l ? adressen(l.sdp) : '-'} | ander: ${r ? adressen(r.sdp) : '-'} | ${pc.iceConnectionState}]`, true);
+  };
+  pc.addEventListener('iceconnectionstatechange', () => { if (pc.iceConnectionState === 'failed') mislukt(); });
+  pc.bewaakStart = () => setTimeout(mislukt, 20000);
+}
 const BASIS = location.origin + location.pathname;
 const conns = [], wachtend = {};
 function iceKlaar(pc) {
   return new Promise(r => {
     if (pc.iceGatheringState === 'complete') return r();
-    const t = setTimeout(r, 3000);
+    const t = setTimeout(r, 4000);
     pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') { clearTimeout(t); r(); } });
   });
 }
@@ -296,9 +313,10 @@ function startHost(c, naam, oud) {
 async function nodigUit() {
   const id = Math.random().toString(36).slice(2, 6);
   const pc = new RTCPeerConnection(ICE), dc = pc.createDataChannel('spel'), k = { pc, dc, pid: null };
-  dc.onopen = () => { conns.push(k); delete wachtend[id]; stopScan(); $('#nodigModal').classList.add('hidden'); melding('Speler verbonden!'); };
+  dc.onopen = () => { conns.push(k); delete wachtend[id]; stopScan(); melding(''); $('#nodigModal').classList.add('hidden'); melding('Speler verbonden!'); };
   dc.onmessage = e => { const m = JSON.parse(e.data); k.pid = m.pid; handel(m.pid, m.a); };
   dc.onclose = () => { const n = conns.indexOf(k); if (n >= 0) conns.splice(n, 1); if (k.pid) handel(k.pid, { t: 'weg' }); };
+  bewaak(pc, () => dc.readyState === 'open');
   await pc.setLocalDescription(await pc.createOffer());
   await iceKlaar(pc);
   wachtend[id] = pc;
@@ -311,7 +329,7 @@ async function neemAntwoord(tekst) {
     if (pc.beantwoord) return;
     pc.beantwoord = true;
     await pc.setRemoteDescription({ type: 'answer', sdp: o.s });
-    melding('Verbinden...');
+    melding('Verbinden...', true); pc.bewaakStart();
   } catch (e) { melding('Dit antwoord is niet compleet. Kopieer het opnieuw.'); }
 }
 function haalAntwoord() {
@@ -323,8 +341,10 @@ function haalAntwoord() {
 // speler: uitnodiging aannemen en een antwoord maken
 async function beantwoord(u, naam) {
   const o = await uitpak(u), pc = new RTCPeerConnection(ICE);
+  let kanaal = null;
+  bewaak(pc, () => kanaal && kanaal.readyState === 'open');
   pc.ondatachannel = e => {
-    const dc = e.channel;
+    const dc = kanaal = e.channel;
     stuur = a => { if (dc.readyState === 'open') dc.send(JSON.stringify({ pid: me, a })); };
     const open = () => stuur({ t: 'join', name: naam });
     dc.onopen = open; if (dc.readyState === 'open') open();
