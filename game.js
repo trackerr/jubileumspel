@@ -255,7 +255,7 @@ const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.
 // telt welke soorten adressen een toestel aanbiedt: lokaal (zelfde netwerk) en internet
 function adressen(sdp) {
   const n = t => (sdp.match(new RegExp('typ ' + t, 'g')) || []).length;
-  return `lokaal ${n('host')}, internet ${n('srflx')}`;
+  return `lokaal ${n('host')} (verborgen ${(sdp.match(/\.local /g) || []).length}), internet ${n('srflx')}`;
 }
 // bewaakt een verbinding en meldt duidelijk als die niet tot stand komt
 function bewaak(pc, isOpen) {
@@ -309,6 +309,13 @@ function startHost(c, naam, oud) {
     if (oud && oud.players.length > 1) melding('Spel hersteld. Nodig de andere spelers opnieuw uit om ze terug te verbinden.', true);
   }
   handel(me, { t: 'join', name: naam });
+}
+// Met cameratoestemming geeft de browser het echte wifi-adres vrij in plaats van een schuilnaam
+// die veel routers niet doorgeven. De spelleider heeft de camera toch nodig om het antwoord te scannen.
+async function metCamera(werk) {
+  let str = null;
+  try { str = await navigator.mediaDevices.getUserMedia({ video: true }); } catch (e) {}
+  try { return await werk(); } finally { if (str) str.getTracks().forEach(t => t.stop()); }
 }
 async function nodigUit() {
   const id = Math.random().toString(36).slice(2, 6);
@@ -671,7 +678,7 @@ document.addEventListener('click', async e => {
   if (!e.target.closest('.nodig')) return;
   $('#qr').innerHTML = 'Uitnodiging maken...'; $('#antwIn').value = '';
   $('#nodigModal').classList.remove('hidden');
-  nodigLink = await nodigUit();
+  nodigLink = await metCamera(nodigUit);
   qrIn('#qr', nodigLink);
 });
 $('#bScan').onclick = scan;
