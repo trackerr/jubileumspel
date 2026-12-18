@@ -1,5 +1,6 @@
 'use strict';
 // Jubileumspel - de host houdt de spelstand bij, de andere spelers sturen acties en krijgen de stand terug.
+const VERSIE = 'v8';
 const C = window.SPEL;
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -269,7 +270,7 @@ function bewaak(pc, isOpen) {
     const el = $('#diag');
     if (isOpen()) { klaar = true; el.classList.add('hidden'); return; }
     const dtls = pc.sctp && pc.sctp.transport ? pc.sctp.transport.state : '-';
-    el.textContent = `${verloop.join(' ')} | nu: ice ${pc.iceConnectionState}, dtls ${dtls}, ${sec()}s`;
+    el.textContent = `${VERSIE} ${verloop.join(' ')} | nu: ice ${pc.iceConnectionState}, dtls ${dtls}, ${sec()}s`;
     el.classList.remove('hidden');
   };
   pc.addEventListener('iceconnectionstatechange', () => {
@@ -710,6 +711,7 @@ $('#bKopie').onclick = () => kopieer(nodigLink);
 document.title = C.titel;
 ['#hTitel', '#lTitel', '#mTitel'].forEach(s => { $(s).textContent = C.titel; });
 $('#hSub').textContent = $('#mSub').textContent = C.ondertitel;
+$('#hSub').textContent += ' · ' + VERSIE;
 $('#naam').value = localStorage.jubNaam || '';
 if (LOKAAL) { $('#kJoin').classList.remove('hidden'); $('#code').classList.remove('hidden'); $('#lblJoin').textContent = 'Testcode'; $('#code').value = (QS.get('spel') || '').toUpperCase(); }
 if (UITN) { $('#kJoin').classList.remove('hidden'); $('#kNieuw').classList.add('hidden'); }
