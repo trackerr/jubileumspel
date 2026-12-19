@@ -427,3 +427,7 @@ body.tv #spelers{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
   body.tv #spelers{grid-template-columns:1fr}
   @supports (height:1dvh){body.tv #bord{width:min(98dvh,100vw - 300px)}}
 }
+
+/* vaknamen zonder lidwoord op het bord: iets groter en nette afbreking */
+.vak .nm{font-size:max(1.75cqw,6.6px);overflow-wrap:anywhere}
+.vak .nm.lang{font-size:max(1.38cqw,5.3px);letter-spacing:-.02em}

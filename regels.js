@@ -1,7 +1,7 @@
 'use strict';
 // Jubileumspel - spelregels. De spelleider (host) houdt de spelstand S bij; andere spelers sturen acties
 // naar handel(). Dit bestand raakt het scherm niet aan en is los te testen (zie test-regels.js).
-const VERSIE = 'v13';
+const VERSIE = 'v14';
 // Een editie (titel, vakken, kaarten) komt uit de maker of van de spelleider. Tekst wordt ontdaan van
 // html-tekens en kleuren worden gecontroleerd, zodat een editie nooit code kan bevatten.
 function schoon(c) {

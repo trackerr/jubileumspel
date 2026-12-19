@@ -101,7 +101,7 @@ function startHost(c, naam, oud) {
   onthoud('host', naam);
   if (LOKAAL) {
     const ch = new BroadcastChannel(PREFIX + code);
-    ch.onmessage = e => { if (e.data.naar !== 'host') return; if (e.data.a && (e.data.a.t === 'join' || e.data.a.t === 'kijk')) ch.postMessage({ naar: 'allen', cfg: C }); if (e.data.a && e.data.a.t === 'kijk') return ch.postMessage({ naar: 'allen', state: S }); handel(e.data.pid, e.data.a); };
+    ch.onmessage = e => { if (e.data.naar !== 'host') return; if (e.data.a && (e.data.a.t === 'join' || e.data.a.t === 'kijk')) ch.postMessage({ naar: 'allen', cfg: C, log: heleLog.slice(-400), voor: e.data.pid }); if (e.data.a && e.data.a.t === 'kijk') return ch.postMessage({ naar: 'allen', state: S }); handel(e.data.pid, e.data.a); };
     zendAllen = st => ch.postMessage({ naar: 'allen', state: st });
   } else {
     zendAllen = st => { const t = JSON.stringify({ state: st }); conns.forEach(k => { if (k.dc.readyState === 'open') k.dc.send(t); }); };
@@ -145,7 +145,7 @@ async function nodigUit() {
   dc.onopen = () => { conns.push(k); delete wachtend[id]; stopScan(); melding(''); $('#nodigModal').classList.add('hidden'); melding('Speler verbonden!'); };
   dc.onmessage = e => {
     const m = JSON.parse(e.data); k.pid = m.pid;
-    if (m.a && (m.a.t === 'join' || m.a.t === 'kijk')) dc.send(JSON.stringify({ cfg: C }));   // de editie van de spelleider geldt voor iedereen
+    if (m.a && (m.a.t === 'join' || m.a.t === 'kijk')) dc.send(JSON.stringify({ cfg: C, log: heleLog.slice(-400) }));   // de editie van de spelleider geldt voor iedereen
     if (m.a && m.a.t === 'kijk') { k.pid = null; return dc.send(JSON.stringify({ state: S })); }   // tv of meekijker: krijgt de stand, speelt niet mee
     handel(m.pid, m.a);
   };
@@ -182,7 +182,7 @@ async function beantwoord(u, naam) {
     stuur = a => { if (dc.readyState === 'open') dc.send(JSON.stringify({ pid: me, a })); };
     const open = () => stuur(alleenKijken ? { t: 'kijk' } : { t: 'join', name: naam });
     dc.onopen = open; if (dc.readyState === 'open') open();
-    dc.onmessage = ev => { const m = JSON.parse(ev.data); if (m.cfg) pasToe(m.cfg); if (m.state) ontvang(m.state); };
+    dc.onmessage = ev => { const m = JSON.parse(ev.data); if (m.cfg) pasToe(m.cfg); if (m.log) neemLogOver(m.log); if (m.state) ontvang(m.state); };
     dc.onclose = () => melding('Verbinding verbroken. Vraag de spelleider om een nieuwe uitnodiging.', true);
   };
   await pc.setRemoteDescription({ type: 'offer', sdp: o.s });
@@ -196,10 +196,12 @@ async function beantwoord(u, naam) {
 function startClient(c, naam) {   // alleen voor de testmodus (?lokaal)
   isHost = false; code = c; onthoud('client', naam);
   const ch = new BroadcastChannel(PREFIX + code);
-  ch.onmessage = e => { if (e.data.naar !== 'allen') return; if (e.data.cfg) pasToe(e.data.cfg); if (e.data.state) ontvang(e.data.state); };
+  ch.onmessage = e => { if (e.data.naar !== 'allen') return; if (e.data.cfg) pasToe(e.data.cfg); if (e.data.log && e.data.voor === me) neemLogOver(e.data.log); if (e.data.state) ontvang(e.data.state); };
   stuur = a => ch.postMessage({ naar: 'host', pid: me, a });
   stuur(alleenKijken ? { t: 'kijk' } : { t: 'join', name: naam });
 }
+// op het bord staat de naam zonder lidwoord (of het veld 'kort' uit de editie); de volledige naam staat in het venster
+const kortNaam = v => String(v.kort || String(v.naam).replace(/^(De|Het|Een) /, ''));
 const doe = a => (isHost ? handel(me, a) : stuur && stuur(a));
 
 // Tv-stand: alleen het bord met de spelers ernaast, voor een groot scherm dat iedereen kan zien.
@@ -399,7 +401,7 @@ function teken() {
     const html = '<div class="vak t-' + v.type + (i % (N / 4) === 0 ? ' hoek' : '') + (o != null ? ' bezit' : '') + (cur && cur.pos === i && spelend ? ' hier' : '') + '"'
       + ' data-i="' + i + '" role="button" tabindex="0" aria-label="' + esc(zeg) + '" style="grid-row:' + r + ';grid-column:' + c + ';' + (v.groep ? '--g:' + C.groepen[v.groep].kleur + ';' : '') + (o != null ? '--o:' + kleurVan(o) : '') + '">'
       + (v.groep ? '<div class="strip"></div>' : '') + (l ? '<div class="lvl">' + '●'.repeat(l) + '</div>' : '')
-      + '<div class="ico">' + v.ico + '</div><div class="nm">' + esc(v.naam) + '</div>' + (v.prijs ? '<div class="pr">' + geld(v.prijs) + '</div>' : '')
+      + '<div class="ico">' + v.ico + '</div><div class="nm' + (Math.max(...kortNaam(v).split(/[ -]/).map(w => w.length)) > 11 ? ' lang' : '') + '">' + esc(kortNaam(v)) + '</div>' + (v.prijs ? '<div class="pr">' + geld(v.prijs) + '</div>' : '')
       + '<div class="toks">' + toks + '</div></div>';
     if (getoond[i] !== html) {
       const oud = cellen.children[i], focus = document.activeElement === oud;
@@ -632,6 +634,8 @@ tekenGeluidKnop();
 
 // Het volledige logboek: de spelleider stuurt alleen de laatste regels mee, dus dit toestel onthoudt zelf alles wat het gezien heeft.
 let heleLog = [], logGemeld = 0;
+// wie later aanhaakt krijgt het logboek van de spelleider, zodat iedereen hetzelfde terugleest
+function neemLogOver(l) { if (Array.isArray(l) && l.length > heleLog.length) { heleLog = l.map(String); logGemeld = heleLog.length; } }
 function werkLogBij(nieuw) {
   if (!nieuw.length) { heleLog = []; logGemeld = 0; return; }
   for (let o = Math.min(heleLog.length, nieuw.length); o >= 0; o--) {
