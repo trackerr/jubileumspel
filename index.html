@@ -8,7 +8,7 @@
 <link rel="icon" href="img/icoon-192.png">
 <link rel="apple-touch-icon" href="img/icoon-192.png">
 <title>Het Jubileumspel</title>
-<link rel="stylesheet" href="style.css?v=12">
+<link rel="stylesheet" href="style.css?v=13">
 </head>
 <body>
 <div id="confetti" aria-hidden="true"></div>
@@ -28,6 +28,7 @@
     <label id="lblJoin">Je bent uitgenodigd voor een spel. Vul hierboven je naam in en tik op Meedoen.</label>
     <input id="code" class="hidden" maxlength="5" autocapitalize="characters" autocomplete="off" placeholder="CODE" style="text-transform:uppercase;letter-spacing:.3em;text-align:center;font-weight:800">
     <button id="bJoin">Meedoen</button>
+    <button id="bKijk" class="sec">📺 Alleen meekijken (bord op tv)</button>
   </div>
   <div class="kaartje" id="kNieuw">
     <label>Begin een spel en nodig anderen uit</label>
@@ -76,11 +77,12 @@
       <div id="log" role="button" tabindex="0" aria-label="Logboek: tik voor de hele geschiedenis"></div>
     </div>
   </div>
+  <button id="tvUit" class="sec" data-tv="0" aria-label="Tv-stand uit">✕ Tv-stand uit</button>
   <div id="zij">
     <div id="actie" aria-live="polite"></div>
     <div id="spelers" style="display:grid;gap:6px"></div>
     <div class="klein">Tik op een vak voor details.</div>
-    <div class="klein" style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center"><button class="sec" data-regels>📖 Spelregels</button><button class="sec" data-log>📜 Logboek</button><button class="sec" data-geluid aria-pressed="true">🔊 Geluid aan</button><button class="sec" id="bSchud">📳 Schudden aanzetten</button><button class="sec nodig hidden">Speler (opnieuw) uitnodigen</button><button class="sec hidden" id="bStop" data-act="stop">🏁 Spel nu stoppen</button></div>
+    <div class="klein" style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center"><button class="sec" data-tv="1">📺 Tv-stand</button><button class="sec" data-regels>📖 Spelregels</button><button class="sec" data-log>📜 Logboek</button><button class="sec" data-geluid aria-pressed="true">🔊 Geluid aan</button><button class="sec" id="bSchud">📳 Schudden aanzetten</button><button class="sec nodig hidden">Speler (opnieuw) uitnodigen</button><button class="sec hidden" id="bStop" data-act="stop">🏁 Spel nu stoppen</button></div>
   </div>
 </section>
 
@@ -131,8 +133,8 @@
 
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
-<script src="config.js?v=12"></script>
-<script src="regels.js?v=12"></script>
-<script src="game.js?v=12"></script>
+<script src="config.js?v=13"></script>
+<script src="regels.js?v=13"></script>
+<script src="game.js?v=13"></script>
 </body>
 </html>

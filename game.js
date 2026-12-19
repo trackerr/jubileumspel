@@ -101,7 +101,7 @@ function startHost(c, naam, oud) {
   onthoud('host', naam);
   if (LOKAAL) {
     const ch = new BroadcastChannel(PREFIX + code);
-    ch.onmessage = e => { if (e.data.naar !== 'host') return; if (e.data.a && e.data.a.t === 'join') ch.postMessage({ naar: 'allen', cfg: C }); handel(e.data.pid, e.data.a); };
+    ch.onmessage = e => { if (e.data.naar !== 'host') return; if (e.data.a && (e.data.a.t === 'join' || e.data.a.t === 'kijk')) ch.postMessage({ naar: 'allen', cfg: C }); if (e.data.a && e.data.a.t === 'kijk') return ch.postMessage({ naar: 'allen', state: S }); handel(e.data.pid, e.data.a); };
     zendAllen = st => ch.postMessage({ naar: 'allen', state: st });
   } else {
     zendAllen = st => { const t = JSON.stringify({ state: st }); conns.forEach(k => { if (k.dc.readyState === 'open') k.dc.send(t); }); };
@@ -145,7 +145,8 @@ async function nodigUit() {
   dc.onopen = () => { conns.push(k); delete wachtend[id]; stopScan(); melding(''); $('#nodigModal').classList.add('hidden'); melding('Speler verbonden!'); };
   dc.onmessage = e => {
     const m = JSON.parse(e.data); k.pid = m.pid;
-    if (m.a && m.a.t === 'join') dc.send(JSON.stringify({ cfg: C }));   // de editie van de spelleider geldt voor iedereen
+    if (m.a && (m.a.t === 'join' || m.a.t === 'kijk')) dc.send(JSON.stringify({ cfg: C }));   // de editie van de spelleider geldt voor iedereen
+    if (m.a && m.a.t === 'kijk') { k.pid = null; return dc.send(JSON.stringify({ state: S })); }   // tv of meekijker: krijgt de stand, speelt niet mee
     handel(m.pid, m.a);
   };
   dc.onclose = () => { const n = conns.indexOf(k); if (n >= 0) conns.splice(n, 1); if (k.pid) handel(k.pid, { t: 'weg' }); };
@@ -179,7 +180,7 @@ async function beantwoord(u, naam) {
   pc.ondatachannel = e => {
     const dc = kanaal = e.channel;
     stuur = a => { if (dc.readyState === 'open') dc.send(JSON.stringify({ pid: me, a })); };
-    const open = () => stuur({ t: 'join', name: naam });
+    const open = () => stuur(alleenKijken ? { t: 'kijk' } : { t: 'join', name: naam });
     dc.onopen = open; if (dc.readyState === 'open') open();
     dc.onmessage = ev => { const m = JSON.parse(ev.data); if (m.cfg) pasToe(m.cfg); if (m.state) ontvang(m.state); };
     dc.onclose = () => melding('Verbinding verbroken. Vraag de spelleider om een nieuwe uitnodiging.', true);
@@ -197,9 +198,21 @@ function startClient(c, naam) {   // alleen voor de testmodus (?lokaal)
   const ch = new BroadcastChannel(PREFIX + code);
   ch.onmessage = e => { if (e.data.naar !== 'allen') return; if (e.data.cfg) pasToe(e.data.cfg); if (e.data.state) ontvang(e.data.state); };
   stuur = a => ch.postMessage({ naar: 'host', pid: me, a });
-  stuur({ t: 'join', name: naam });
+  stuur(alleenKijken ? { t: 'kijk' } : { t: 'join', name: naam });
 }
 const doe = a => (isHost ? handel(me, a) : stuur && stuur(a));
+
+// Tv-stand: alleen het bord met de spelers ernaast, voor een groot scherm dat iedereen kan zien.
+// Kan op elk toestel aan (bijv. een telefoon die naar de tv spiegelt) of bij meedoen als 'alleen meekijken'.
+let alleenKijken = false;
+function tvStand(aan) {
+  document.body.classList.toggle('tv', aan);
+  try { sessionStorage.jubTv = aan ? '1' : ''; } catch (e) {}
+  if (aan && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
+  if (!aan && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-tv]'); if (b) tvStand(b.dataset.tv === '1'); });
+try { if (sessionStorage.jubTv) document.body.classList.add('tv'); } catch (e) {}
 
 // ---------------------------------------------------------------- weergave
 function toon(id) { ['home', 'lobby', 'game'].forEach(s => $('#' + s).classList.toggle('hidden', s !== id)); }
@@ -970,6 +983,7 @@ $('#bNieuw').onclick = () => {
   const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   startHost(Array.from({ length: 5 }, () => abc[Math.floor(Math.random() * abc.length)]).join(''), n);
 };
+$('#bKijk').onclick = () => { alleenKijken = true; if (!$('#naam').value.trim()) $('#naam').value = 'Tv'; tvStand(true); $('#bJoin').onclick(); };
 $('#bJoin').onclick = async () => {
   const n = naamOk(); if (!n) return;
   schudden(true);
