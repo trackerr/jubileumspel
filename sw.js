@@ -1,6 +1,6 @@
 // Bewaart het spel op het toestel, zodat het ook zonder internet opent.
 const NAAM = 'jubileumspel-v1';
-const EIGEN = ['./', 'index.html', 'game.js', 'config.js', 'insturen.html', 'maker.html', 'manifest.json', 'icon.svg'];
+const EIGEN = ['./', 'index.html', 'game.js', 'regels.js', 'style.css', 'config.js', 'insturen.html', 'maker.html', 'manifest.json', 'icon.svg'];
 const EXTERN = ['https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js', 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(NAAM).then(async c => {

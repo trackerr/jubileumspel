@@ -7,115 +7,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg">
 <title>Het Jubileumspel</title>
-<style>
-*{box-sizing:border-box}
-html,body{margin:0;height:100%}
-body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#14213d;color:#f1f1f1;
-  background-image:radial-gradient(circle at 20% 10%,#22386b 0,transparent 45%),radial-gradient(circle at 85% 90%,#3a1d5c 0,transparent 45%);
-  background-attachment:fixed;-webkit-tap-highlight-color:transparent}
-.hidden{display:none!important}
-h1{font-size:2rem;margin:.2em 0;color:#ffd166;text-align:center}
-.sub{text-align:center;color:#cbd5e1;margin-bottom:1rem}
-button{font:inherit;font-weight:600;border:0;border-radius:12px;padding:.75em 1.1em;background:#ffd166;color:#14213d;cursor:pointer}
-button:disabled{opacity:.4;cursor:default}
-button.sec{background:#33456e;color:#fff}
-button.rood{background:#e63946;color:#fff}
-button.wa{background:#25d366;color:#fff}
-input{font:inherit;width:100%;padding:.75em;border-radius:12px;border:2px solid #33456e;background:#0d1730;color:#fff}
-input:focus{outline:none;border-color:#ffd166}
-.paneel{max-width:440px;margin:0 auto;padding:1.2rem}
-.kaartje{background:#1c2b52;border-radius:16px;padding:1rem;margin-bottom:1rem;display:grid;gap:.7rem}
-label{font-size:.85rem;color:#cbd5e1}
-#status{position:fixed;left:50%;top:10px;transform:translateX(-50%);background:#e63946;color:#fff;padding:.6em 1em;border-radius:12px;z-index:50;max-width:92vw;text-align:center}
-.code{font-size:2.6rem;letter-spacing:.25em;font-weight:800;text-align:center;color:#ffd166}
-#qr{display:flex;justify-content:center}
-#qr svg,#qrAntw svg{background:#fff;border-radius:10px;width:min(74vw,280px);height:min(74vw,280px)}
-#qrAntw{display:flex;justify-content:center}
-.rij{display:flex;gap:.6rem;flex-wrap:wrap}
-.rij>*{flex:1}
-ul.spelers{list-style:none;margin:0;padding:0;display:grid;gap:.4rem}
-ul.spelers li{display:flex;align-items:center;gap:.6rem;background:#0d1730;border-radius:10px;padding:.5rem .7rem}
-
-/* ---- spel ---- */
-#game{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;align-items:flex-start;padding:8px}
-#bord{width:min(96vw,calc(100vh - 16px),760px);aspect-ratio:1;display:grid;grid-template-columns:repeat(9,1fr);grid-template-rows:repeat(9,1fr);gap:2px;container-type:inline-size;flex:none}
-@media (max-width:900px){#bord{width:min(96vw,62vh)}}
-#cellen{display:contents}
-.vak{position:relative;background:#f8f5ec;color:#14213d;border-radius:4px;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;cursor:pointer;line-height:1.05}
-.vak.hoek{background:#ffd166}
-.vak.t-kaart{background:#dbeafe}
-.vak.t-special{background:#e8e8e8}
-.vak.t-belasting{background:#fde2e4}
-.vak .strip{position:absolute;top:0;left:0;right:0;height:16%;background:var(--g)}
-.vak .ico{font-size:3.4cqw;margin-top:8%}
-.vak .nm{font-size:max(1.35cqw,6px);padding:0 2px;max-height:2.2em;overflow:hidden}
-.vak .pr{font-size:max(1.3cqw,6px);opacity:.7}
-.vak.bezit{box-shadow:inset 0 0 0 .55cqw var(--o)}
-.vak .lvl{position:absolute;top:0;left:2px;font-size:1.7cqw;line-height:1.4;color:#fff;text-shadow:0 0 2px #000}
-.vak.hier{outline:3px solid #ffd166;z-index:2}
-.toks{position:absolute;bottom:1px;left:0;right:0;display:flex;justify-content:center;flex-wrap:wrap;gap:1px}
-.tok{width:3.4cqw;height:3.4cqw;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:2cqw;border:1.5px solid #fff;box-shadow:0 1px 3px #0008;animation:plop .35s}
-@keyframes plop{from{transform:scale(2.2)}to{transform:scale(1)}}
-#midden{grid-row:2/9;grid-column:2/9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.5cqw;padding:2cqw;background:#1c2b52aa;border-radius:8px;text-align:center;overflow:hidden}
-#midden .tt{font-size:5cqw;font-weight:800;color:#ffd166}
-#midden .ot{font-size:2.6cqw;color:#cbd5e1}
-#dobbel{display:flex;gap:3cqw;font-size:17cqw;line-height:1;color:#fff}
-#dobbel.rol span{animation:schud .18s infinite}
-#dobbel.rol span:last-child{animation-direction:reverse}
-@keyframes schud{0%{transform:rotate(-18deg) translateY(-6%)}50%{transform:rotate(14deg) translateY(6%)}100%{transform:rotate(-18deg) translateY(-6%)}}
-#pot{font-size:2.8cqw;color:#ffd166}
-#log{font-size:max(2.1cqw,10px);color:#e2e8f0;max-height:22cqw;overflow:hidden;display:flex;flex-direction:column-reverse;width:100%}
-#log div:first-child{color:#fff;font-weight:600}
-#log div{opacity:.75}
-
-#zij{flex:1;min-width:280px;max-width:440px;display:grid;gap:10px}
-#actie{background:#1c2b52;border-radius:16px;padding:.9rem;display:grid;gap:.6rem;text-align:center}
-#actie .beurt{font-size:1.05rem}
-#actie button{font-size:1.15rem;padding:.9em}
-.sp{display:flex;align-items:center;gap:.6rem;background:#1c2b52;border-radius:12px;padding:.5rem .7rem;border:2px solid transparent}
-.sp.aan{border-color:#ffd166}
-.sp.weg{opacity:.45}
-.sp .tk{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:1.1rem;flex:none}
-.sp .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sp .n small{display:block;color:#94a3b8}
-.sp .c{font-weight:800;color:#ffd166}
-.sp .c.neg{color:#ff6b6b}
-.klein{font-size:.8rem;color:#94a3b8;text-align:center}
-.klein button{padding:.4em .7em;font-size:.8rem}
-
-/* ---- venster en kaart ---- */
-.overlay{position:fixed;inset:0;background:#000a;display:flex;align-items:center;justify-content:center;z-index:20;padding:1rem}
-.venster{background:#f8f5ec;color:#14213d;border-radius:18px;width:min(92vw,360px);overflow:auto;max-height:92vh}
-.ri{display:flex;gap:.5rem;align-items:center;padding:.25rem 0;font-size:.95rem;color:#14213d}
-.ri input{width:auto}
-.venster select,.venster input[type=number]{font:inherit;width:100%;padding:.5em;border-radius:10px;border:2px solid #cbd5e1;background:#fff;color:#14213d}
-.venster h4{margin:.4rem 0 0}
-.venster .kop{padding:1rem;color:#fff;font-weight:800;font-size:1.2rem;text-align:center;background:#33456e}
-.venster .in{padding:1rem;display:grid;gap:.5rem}
-.venster table{width:100%;border-collapse:collapse;font-size:.95rem}
-.venster td{padding:.2rem 0}
-.venster td:last-child{text-align:right;font-weight:600}
-.venster tr.nu td{color:#e63946}
-.kaartin{width:min(84vw,320px);aspect-ratio:3/4;border-radius:22px;padding:1.2rem;display:flex;flex-direction:column;align-items:center;justify-content:space-between;text-align:center;color:#14213d;
-  background:linear-gradient(160deg,#fff8e1,#ffd166);box-shadow:0 20px 60px #000a;animation:flip .7s cubic-bezier(.2,.8,.3,1.2)}
-.kaartin.verrassing{background:linear-gradient(160deg,#e0f2fe,#7dd3fc)}
-@keyframes flip{from{transform:rotateY(180deg) scale(.3);opacity:0}to{transform:none;opacity:1}}
-.kstapel{font-weight:800;letter-spacing:.15em;text-transform:uppercase;font-size:.9rem}
-.kanim{font-size:7rem;line-height:1}
-.kaartin video{max-width:100%;max-height:50%;border-radius:12px}
-.kaartin p{font-size:1.05rem;margin:0;font-weight:600;max-height:45%;overflow:auto}
-.kaartin small{opacity:.6}
-.a-stuiter{animation:stuiter .7s infinite alternate ease-in}
-.a-draai{animation:draai 2.4s infinite linear}
-.a-zweef{animation:zweef 2.2s infinite ease-in-out}
-.a-tril{animation:tril .35s infinite}
-.a-groei{animation:groei 1s infinite alternate ease-in-out}
-@keyframes stuiter{from{transform:translateY(-22%)}to{transform:translateY(12%) scale(1.1,.9)}}
-@keyframes draai{to{transform:rotate(360deg)}}
-@keyframes zweef{0%,100%{transform:translate(-8%,6%) rotate(-6deg)}50%{transform:translate(8%,-10%) rotate(6deg)}}
-@keyframes tril{0%,100%{transform:rotate(-7deg)}50%{transform:rotate(7deg)}}
-@keyframes groei{from{transform:scale(.75)}to{transform:scale(1.2)}}
-</style>
+<link rel="stylesheet" href="style.css?v=11">
 </head>
 <body>
 <div id="status" class="hidden"></div>
@@ -183,6 +75,7 @@ ul.spelers li{display:flex;align-items:center;gap:.6rem;background:#0d1730;borde
 </section>
 
 <div id="vakModal" class="overlay hidden"><div class="venster" id="vakIn"></div></div>
+<div id="veiling" class="overlay hidden"></div>
 <div id="ruilModal" class="overlay hidden"><div class="venster" id="ruilIn"></div></div>
 <div id="ruilVraag" class="overlay hidden"></div>
 <div id="kaart" class="overlay hidden"></div>
@@ -203,7 +96,8 @@ ul.spelers li{display:flex;align-items:center;gap:.6rem;background:#0d1730;borde
 
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
-<script src="config.js?v=10"></script>
-<script src="game.js?v=10"></script>
+<script src="config.js?v=11"></script>
+<script src="regels.js?v=11"></script>
+<script src="game.js?v=11"></script>
 </body>
 </html>
