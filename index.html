@@ -103,7 +103,7 @@ ul.spelers li{display:flex;align-items:center;gap:.6rem;background:#0d1730;borde
 .kstapel{font-weight:800;letter-spacing:.15em;text-transform:uppercase;font-size:.9rem}
 .kanim{font-size:7rem;line-height:1}
 .kaartin video{max-width:100%;max-height:50%;border-radius:12px}
-.kaartin p{font-size:1.1rem;margin:0;font-weight:600}
+.kaartin p{font-size:1.05rem;margin:0;font-weight:600;max-height:45%;overflow:auto}
 .kaartin small{opacity:.6}
 .a-stuiter{animation:stuiter .7s infinite alternate ease-in}
 .a-draai{animation:draai 2.4s infinite linear}
@@ -137,6 +137,7 @@ ul.spelers li{display:flex;align-items:center;gap:.6rem;background:#0d1730;borde
     <label>Begin een spel en nodig anderen uit</label>
     <button id="bNieuw">Nieuw spel maken</button>
   </div>
+  <div class="klein" id="kLinks"><a href="maker.html" style="color:#ffd166">Jubileumversie maken</a> · <a href="insturen.html" style="color:#ffd166">Verhaal insturen</a></div>
   <div class="kaartje hidden" id="kAntw">
     <label style="font-size:1rem;color:#fff"><b>Nog één stap:</b> laat de spelleider deze QR-code scannen, of stuur het antwoord terug. Daarna begint het spel hier vanzelf. Laat deze pagina open.</label>
     <div id="qrAntw"></div>
@@ -202,7 +203,7 @@ ul.spelers li{display:flex;align-items:center;gap:.6rem;background:#0d1730;borde
 
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
-<script src="config.js?v=9"></script>
-<script src="game.js?v=9"></script>
+<script src="config.js?v=10"></script>
+<script src="game.js?v=10"></script>
 </body>
 </html>

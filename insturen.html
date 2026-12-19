@@ -37,7 +37,10 @@ small{color:#94a3b8}
 </main>
 <script src="config.js"></script>
 <script>
-const C = window.SPEL, $ = s => document.querySelector(s), o = C.organisator || {};
+// De organisator deelt een link met zijn eigen gegevens erin (achter het #), zodat die niet in de openbare code hoeven te staan.
+const C = window.SPEL, $ = s => document.querySelector(s), H = new URLSearchParams(location.hash.slice(1));
+const o = { whatsapp: (H.get('w') || (C.organisator || {}).whatsapp || '').replace(/\D/g, ''), email: H.get('e') || (C.organisator || {}).email || '' };
+if (H.get('t')) C.titel = H.get('t').slice(0, 40);
 $('#t').textContent = 'Jouw verhaal voor ' + C.titel;
 $('#naam').value = localStorage.jubNaam || '';
 function bericht() {

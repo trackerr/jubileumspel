@@ -1,6 +1,25 @@
 'use strict';
 // Jubileumspel - de host houdt de spelstand bij, de andere spelers sturen acties en krijgen de stand terug.
-const VERSIE = 'v9';
+const VERSIE = 'v10';
+// Een editie (titel, vakken, kaarten) komt uit de maker of van de spelleider. Tekst wordt ontdaan van
+// html-tekens en kleuren worden gecontroleerd, zodat een editie nooit code kan bevatten.
+function schoon(c) {
+  const w = x => typeof x === 'string' ? x.replace(/[<>]/g, '')
+    : Array.isArray(x) ? x.map(w)
+    : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k.replace(/[^\w]/g, ''), w(v)])) : x;
+  const r = w(c);
+  Object.values(r.groepen || {}).forEach(g => { if (!/^#[0-9a-fA-F]{3,8}$/.test(g.kleur)) g.kleur = '#888888'; g.upgrade = +g.upgrade || 50; });
+  (r.vakken || []).forEach(v => { if ('prijs' in v) v.prijs = Math.max(0, +v.prijs || 0); if ('huur' in v) v.huur = Math.max(0, +v.huur || 0); if ('bedrag' in v) v.bedrag = Math.max(0, +v.bedrag || 0); });
+  return r;
+}
+(function laadEditie() {
+  const basis = window.SPEL;
+  try {
+    const e = JSON.parse(localStorage.jubEditie || 'null');
+    if (e && Array.isArray(e.vakken) && e.vakken.length === basis.vakken.length) Object.assign(basis, e);
+  } catch (e) {}
+  window.SPEL = schoon(basis);
+})();
 const C = window.SPEL;
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -317,7 +336,7 @@ function startHost(c, naam, oud) {
   onthoud('host', naam);
   if (LOKAAL) {
     const ch = new BroadcastChannel(PREFIX + code);
-    ch.onmessage = e => { if (e.data.naar === 'host') handel(e.data.pid, e.data.a); };
+    ch.onmessage = e => { if (e.data.naar !== 'host') return; if (e.data.a && e.data.a.t === 'join') ch.postMessage({ naar: 'allen', cfg: C }); handel(e.data.pid, e.data.a); };
     zendAllen = st => ch.postMessage({ naar: 'allen', state: st });
   } else {
     zendAllen = st => { const t = JSON.stringify({ state: st }); conns.forEach(k => { if (k.dc.readyState === 'open') k.dc.send(t); }); };
@@ -359,7 +378,11 @@ async function nodigUit() {
   const id = Math.random().toString(36).slice(2, 6);
   const pc = new RTCPeerConnection(ICE), dc = pc.createDataChannel('spel'), k = { pc, dc, pid: null };
   dc.onopen = () => { conns.push(k); delete wachtend[id]; stopScan(); melding(''); $('#nodigModal').classList.add('hidden'); melding('Speler verbonden!'); };
-  dc.onmessage = e => { const m = JSON.parse(e.data); k.pid = m.pid; handel(m.pid, m.a); };
+  dc.onmessage = e => {
+    const m = JSON.parse(e.data); k.pid = m.pid;
+    if (m.a && m.a.t === 'join') dc.send(JSON.stringify({ cfg: C }));   // de editie van de spelleider geldt voor iedereen
+    handel(m.pid, m.a);
+  };
   dc.onclose = () => { const n = conns.indexOf(k); if (n >= 0) conns.splice(n, 1); if (k.pid) handel(k.pid, { t: 'weg' }); };
   bewaak(pc, () => dc.readyState === 'open');
   await pc.setLocalDescription(await pc.createOffer());
@@ -393,7 +416,7 @@ async function beantwoord(u, naam) {
     stuur = a => { if (dc.readyState === 'open') dc.send(JSON.stringify({ pid: me, a })); };
     const open = () => stuur({ t: 'join', name: naam });
     dc.onopen = open; if (dc.readyState === 'open') open();
-    dc.onmessage = ev => { const m = JSON.parse(ev.data); if (m.state) ontvang(m.state); };
+    dc.onmessage = ev => { const m = JSON.parse(ev.data); if (m.cfg) pasToe(m.cfg); if (m.state) ontvang(m.state); };
     dc.onclose = () => melding('Verbinding verbroken. Vraag de spelleider om een nieuwe uitnodiging.', true);
   };
   await pc.setRemoteDescription({ type: 'offer', sdp: o.s });
@@ -407,7 +430,7 @@ async function beantwoord(u, naam) {
 function startClient(c, naam) {   // alleen voor de testmodus (?lokaal)
   isHost = false; code = c; onthoud('client', naam);
   const ch = new BroadcastChannel(PREFIX + code);
-  ch.onmessage = e => { if (e.data.naar === 'allen') ontvang(e.data.state); };
+  ch.onmessage = e => { if (e.data.naar !== 'allen') return; if (e.data.cfg) pasToe(e.data.cfg); if (e.data.state) ontvang(e.data.state); };
   stuur = a => ch.postMessage({ naar: 'host', pid: me, a });
   stuur({ t: 'join', name: naam });
 }
@@ -730,10 +753,21 @@ $('#bSchud').onclick = () => schudden(true);
 $('#bWa').onclick = () => deel(`Doe mee met ${C.titel}! Open deze link en stuur daarna je antwoord terug:\n${nodigLink}`);
 $('#bKopie').onclick = () => kopieer(nodigLink);
 
-document.title = C.titel;
-['#hTitel', '#lTitel', '#mTitel'].forEach(s => { $(s).textContent = C.titel; });
-$('#hSub').textContent = $('#mSub').textContent = C.ondertitel;
-$('#hSub').textContent += ' · ' + VERSIE;
+function titels() {
+  document.title = C.titel;
+  ['#hTitel', '#lTitel', '#mTitel'].forEach(s => { $(s).textContent = C.titel; });
+  $('#hSub').textContent = $('#mSub').textContent = C.ondertitel;
+  $('#hSub').textContent += ' · ' + VERSIE;
+}
+// speler neemt de editie van de spelleider over
+function pasToe(cfg) {
+  if (!cfg || !Array.isArray(cfg.vakken) || cfg.vakken.length !== N || !cfg.kaarten) return;
+  const s = schoon(cfg);
+  Object.keys(C).forEach(k => { delete C[k]; });
+  Object.assign(C, s);
+  titels();
+}
+titels();
 $('#naam').value = localStorage.jubNaam || '';
 if (LOKAAL) { $('#kJoin').classList.remove('hidden'); $('#code').classList.remove('hidden'); $('#lblJoin').textContent = 'Testcode'; $('#code').value = (QS.get('spel') || '').toUpperCase(); }
 if (UITN) { $('#kJoin').classList.remove('hidden'); $('#kNieuw').classList.add('hidden'); }
