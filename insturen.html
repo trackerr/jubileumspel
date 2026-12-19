@@ -6,17 +6,41 @@
 <title>Stuur je verhaal in</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#14213d;color:#f1f1f1}
+:root{--nacht:#14213d;--nacht-2:#1b2c50;--paneel:#223a66;--paneel-2:#2f4f86;--lijn:#44629a;--goud:#fca311;--goud-diep:#c77700;--inkt:#14213d;--tekst:#fdf6e8;--zacht:#b9c8e0;--rood:#c2183a;--groen:#25d366;
+  --slinger-1:#e63946;--slinger-2:#fca311;--slinger-3:#2a9d8f;--slinger-4:#8ecae6;--slinger-5:#fdf0d5;--r-s:10px;--r-m:14px;--r-l:20px;--slinger-b:26px;
+  --font:ui-rounded,"SF Pro Rounded","Segoe UI Variable Display","Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{margin:0;font-family:var(--font);line-height:1.35;background:var(--nacht);color:var(--tekst);overflow-x:hidden;-webkit-tap-highlight-color:transparent}
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:
+  radial-gradient(circle at 12% 18%,var(--slinger-1) 0 2px,transparent 3px) 0 0/190px 170px,
+  radial-gradient(circle at 70% 40%,var(--slinger-2) 0 2px,transparent 3px) 0 0/230px 210px,
+  radial-gradient(circle at 40% 80%,var(--slinger-3) 0 1.5px,transparent 2.5px) 0 0/170px 190px,
+  radial-gradient(circle at 15% 0%,#1f3a6e 0,transparent 50%),radial-gradient(circle at 90% 100%,#5c1f2a 0,transparent 50%),var(--nacht)}
+/* slinger boven de titel, net als in het spel */
+main::before{content:"";display:block;height:22px;margin:0 -.3rem;
+  background:repeating-linear-gradient(90deg,var(--slinger-1) 0 var(--slinger-b),var(--slinger-2) 0 calc(var(--slinger-b)*2),var(--slinger-3) 0 calc(var(--slinger-b)*3),var(--slinger-4) 0 calc(var(--slinger-b)*4),var(--slinger-5) 0 calc(var(--slinger-b)*5));
+  -webkit-mask:conic-gradient(from -30deg at 50% 100%,#000 60deg,#0000 0) 0 0/var(--slinger-b) 100% round;mask:conic-gradient(from -30deg at 50% 100%,#000 60deg,#0000 0) 0 0/var(--slinger-b) 100% round}
+h1{color:var(--goud);margin:.2em 0 0;font-size:clamp(1.6rem,6.5vw,2.1rem);line-height:1.1;font-weight:800;text-wrap:balance}
+@supports ((-webkit-background-clip:text) or (background-clip:text)){h1{background:linear-gradient(180deg,#ffe2a0,var(--goud) 55%,#f77f00);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}}
+p{color:var(--zacht);margin:0}
+a{color:var(--goud)}
+.blok{background:var(--paneel);border:1px solid #ffffff14;border-radius:var(--r-l);padding:1rem;display:grid;gap:.75rem;box-shadow:0 2px 8px #0006}
+input,textarea,select{font:inherit;width:100%;min-width:0;min-height:46px;padding:.6em .7em;border-radius:var(--r-m);border:2px solid var(--lijn);background:var(--nacht-2);color:#fff}
+input::placeholder,textarea::placeholder{color:#a69bd0}
+input:focus,textarea:focus,select:focus{outline:none;border-color:var(--goud);box-shadow:0 0 0 3px #ffc94d40}
+button{font:inherit;font-weight:700;border:0;border-radius:var(--r-m);padding:.7em 1em;min-height:48px;background:linear-gradient(180deg,#ffc45c,var(--goud));color:var(--inkt);cursor:pointer;box-shadow:0 3px 0 var(--goud-diep),0 2px 8px #0006;transition:transform .08s,box-shadow .08s;touch-action:manipulation}
+button:active{transform:translateY(2px);box-shadow:0 1px 0 var(--goud-diep)}
+button.sec{background:var(--paneel-2);color:#fff;box-shadow:0 3px 0 #223a66,0 2px 8px #0006}
+button.rood{background:var(--rood);color:#fff;box-shadow:0 3px 0 #7d0d24,0 2px 8px #0006}
+button.wa{background:var(--groen);color:#06250f;box-shadow:0 3px 0 #128a3f,0 2px 8px #0006}
+:focus-visible{outline:3px solid #fff;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
 main{max-width:480px;margin:0 auto;padding:1.2rem;display:grid;gap:1rem}
-h1{color:#ffd166;margin:.3em 0 0;font-size:1.7rem}
-p{color:#cbd5e1;margin:0}
-label{font-size:.85rem;color:#cbd5e1;display:grid;gap:.3rem}
-input,textarea,select{font:inherit;width:100%;padding:.75em;border-radius:12px;border:2px solid #33456e;background:#0d1730;color:#fff}
+label{font-size:.9rem;color:var(--zacht);display:grid;gap:.3rem}
 textarea{min-height:9em;resize:vertical}
-button{font:inherit;font-weight:600;border:0;border-radius:12px;padding:.9em;background:#25d366;color:#fff;cursor:pointer}
-button.sec{background:#33456e}
-.blok{background:#1c2b52;border-radius:16px;padding:1rem;display:grid;gap:.8rem}
-small{color:#94a3b8}
+button{background:var(--groen);color:#06250f;box-shadow:0 3px 0 #128a3f,0 2px 8px #0006}
+button:active{box-shadow:0 1px 0 #128a3f}
+small{color:var(--zacht)}
 </style>
 </head>
 <body>

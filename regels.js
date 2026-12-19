@@ -1,7 +1,7 @@
 'use strict';
 // Jubileumspel - spelregels. De spelleider (host) houdt de spelstand S bij; andere spelers sturen acties
 // naar handel(). Dit bestand raakt het scherm niet aan en is los te testen (zie test-regels.js).
-const VERSIE = 'v11';
+const VERSIE = 'v12';
 // Een editie (titel, vakken, kaarten) komt uit de maker of van de spelleider. Tekst wordt ontdaan van
 // html-tekens en kleuren worden gecontroleerd, zodat een editie nooit code kan bevatten.
 function schoon(c) {
@@ -28,22 +28,35 @@ const N = C.vakken.length;
 let S = null;          // spelstand (alleen bij de host)
 
 // ---------------------------------------------------------------- spelregels (host)
+// Getallen uit de editie, met een standaard voor edities die van voor deze regel zijn.
+const getal = (k, d) => Number.isFinite(+C[k]) && C[k] !== '' && C[k] != null ? +C[k] : d;
 function nieuweStand(hostId) {
   return { phase: 'lobby', host: hostId, players: [], owner: {}, level: {}, turn: 0, stage: 'roll', again: false,
-    doubles: 0, dice: [1, 1], pot: 0, trade: null, auction: null, log: [], card: null, rollSeq: 0, cardSeq: 0, winner: null };
+    doubles: 0, dice: [1, 1], pot: 0, trade: null, auction: null, log: [], card: null, rollSeq: 0, cardSeq: 0, winner: null,
+    ronde: 1, maxRondes: Math.max(0, Math.floor(getal('maxRondes', 12))), stapels: {}, eind: null };
 }
 const log = t => { S.log.push(t); if (S.log.length > 30) S.log.shift(); };
 const actief = () => S.players.filter(p => !p.bankrupt);
 const speler = id => S.players.find(p => p.id === id);
+const vakkenVan = (st, pid) => C.vakken.map((v, i) => i).filter(i => st.owner[i] === pid);
+const slingerPrijs = v => (C.groepen[v.groep] || {}).upgrade || 0;
+const slingersInKleur = (st, i, pid) => C.vakken.some((w, j) => w.groep === C.vakken[i].groep && st.owner[j] === pid && (st.level[j] || 0) > 0);
 
 function groepVol(st, i) {
   const g = C.vakken[i].groep, o = st.owner[i];
   return o != null && C.vakken.every((v, j) => v.groep !== g || st.owner[j] === o);
 }
-// een plek mag alleen geruild worden als er in die kleur geen slingers hangen
+// Slingers ophangen mag al met twee plekken van een kleur: in een kort spel krijgt bijna niemand er drie,
+// en zo blijft de derde plek iets om over te onderhandelen. De hele kleur verdubbelt nog steeds de kale huur.
+function magVersieren(st, i) {
+  const v = C.vakken[i], o = st.owner[i];
+  return !!v && v.type === 'straat' && o != null && !!C.groepen[v.groep]
+    && C.vakken.filter((w, j) => w.groep === v.groep && st.owner[j] === o).length >= Math.min(getal('slingerVanaf', 2), C.vakken.filter(w => w.groep === v.groep).length);
+}
+// een plek mag alleen geruild of verkocht worden als de eigenaar in die kleur geen slingers heeft hangen
 function ruilbaar(st, i, pid) {
   const v = C.vakken[i];
-  return !!v && st.owner[i] === pid && !(v.groep && C.vakken.some((w, j) => w.groep === v.groep && (st.level[j] || 0) > 0));
+  return !!v && st.owner[i] === pid && !(v.groep && slingersInKleur(st, i, pid));
 }
 function ruilGeldig(t) {
   const a = speler(t.from), b = speler(t.to);
@@ -51,28 +64,59 @@ function ruilGeldig(t) {
     && t.mg <= Math.max(a.cash, 0) && t.mv <= Math.max(b.cash, 0);
 }
 const ruilTekst = (lijst, bedrag) => [...lijst.map(i => C.vakken[i].naam), ...(bedrag ? [geld(bedrag)] : [])].join(', ') || 'niets';
+// Huur wordt duurder naarmate het feest vordert, zodat elk spel naar een einde toe werkt:
+// met rondelimiet telt alle huur in de laatste ronde dubbel (een finale waarin nog van alles kan),
+// zonder limiet komt er elke tien rondes een keer de gewone huur bij (ronde 11-20 dubbel, 21-30 driedubbel...).
+function huurKeer(st) {
+  if (st.phase !== 'play') return 1;
+  if (st.maxRondes > 0) return st.ronde >= st.maxRondes ? getal('finaleHuur', 2) : 1;
+  const stap = getal('duurderPer', 10);
+  return stap > 0 ? 1 + Math.floor((st.ronde - 1) / stap) : 1;
+}
 function huur(st, i) {
-  const v = C.vakken[i], o = st.owner[i];
+  const v = C.vakken[i], o = st.owner[i], x = huurKeer(st);
   if (v.type === 'special') {
     const n = C.vakken.filter((w, j) => w.type === 'special' && st.owner[j] === o).length;
-    return C.specialHuur[n - 1];
+    return (C.specialHuur[Math.min(n, C.specialHuur.length) - 1] || 0) * x;
   }
   const l = st.level[i] || 0;
-  if (l > 0) return v.huur * C.upgradeFactor[l - 1];
-  return groepVol(st, i) ? v.huur * 2 : v.huur;
+  if (l > 0) return v.huur * (C.upgradeFactor[l - 1] || 1) * x;
+  return (groepVol(st, i) ? v.huur * 2 : v.huur) * x;
+}
+// Wat iemand waard is: geld plus de koopprijs van plekken en slingers. Hiermee wordt de eindstand bepaald.
+function vermogen(st, pid) {
+  const p = st.players.find(q => q.id === pid);
+  return p ? vakkenVan(st, pid).reduce((s, i) => s + C.vakken[i].prijs + (st.level[i] || 0) * slingerPrijs(C.vakken[i]), p.cash) : 0;
+}
+// Wat iemand maximaal kan ophalen door alles aan de bank te verkopen (het scherm kan hiermee zeggen of een schuld nog te redden is).
+function verkoopWaarde(st, pid) {
+  return vakkenVan(st, pid).reduce((s, i) => s + C.vakken[i].prijs / 2 + (st.level[i] || 0) * slingerPrijs(C.vakken[i]) / 2, 0);
+}
+// Betalen aan een speler of (aan = null) aan de bank. Wie daardoor rood komt te staan, onthoudt aan wie:
+// bij een faillissement gaan de plekken naar die speler in plaats van terug naar de bank.
+function betaal(p, bedrag, aan) {
+  p.cash -= bedrag; if (aan) aan.cash += bedrag;
+  if (p.cash < 0) p.schuld = aan ? aan.id : null;
 }
 
 function naarAfwas(p) {
-  p.pos = C.afwasVak; p.skip = 1; S.again = false; S.doubles = 0;
+  p.pos = Number.isInteger(C.afwasVak) && C.vakken[C.afwasVak] ? C.afwasVak : 0; p.skip = 1; S.again = false; S.doubles = 0;
   log(`${p.name} moet naar de afwasdienst en slaat een beurt over`);
 }
-function salaris(p) { p.cash += C.salaris; log(`${p.name} komt langs Start: +${geld(C.salaris)}`); }
+function salaris(p) {
+  // de hekkensluiter krijgt een steuntje in de rug, zodat achterlopen niet meteen einde verhaal is
+  const steun = getal('steun', 100), rest = actief().filter(q => q !== p);
+  const laatste = steun > 0 && rest.length > 0 && rest.every(q => vermogen(S, q.id) > vermogen(S, p.id));
+  p.cash += C.salaris + (laatste ? steun : 0);
+  log(`${p.name} komt langs Start: +${geld(C.salaris)}${laatste ? ` en ${geld(steun)} steun voor de hekkensluiter` : ''}`);
+}
 function stap(p, n, diep) {
   const np = ((p.pos + n) % N + N) % N;
   if (n > 0 && np < p.pos) salaris(p);
   p.pos = np; land(p, diep);
 }
 function ganaar(p, i, diep) {
+  if (!Number.isInteger(i) || !C.vakken[i]) return;      // een kaart uit een eigen editie kan naar een vak wijzen dat niet bestaat
   if (i < p.pos) salaris(p);
   p.pos = i; land(p, diep);
 }
@@ -85,12 +129,12 @@ function land(p, diep = 0) {
       else { log(`${p.name} heeft te weinig geld voor ${v.naam}`); startVeiling(p, i); }
     } else if (o !== p.id) {
       const r = huur(S, i), e = speler(o);
-      p.cash -= r; e.cash += r;
+      betaal(p, r, e);
       log(`${p.name} betaalt ${geld(r)} huur aan ${e.name} (${v.naam})`);
     } else log(`${p.name} is thuis op ${v.naam}`);
   } else if (v.type === 'kaart') trek(p, v.stapel, diep);
   else if (v.type === 'belasting') {
-    p.cash -= v.bedrag; S.pot += v.bedrag;
+    betaal(p, v.bedrag, null); S.pot += v.bedrag;
     log(`${p.name} stort ${geld(v.bedrag)} in de cadeaupot`);
   } else if (v.type === 'pot') {
     if (S.pot > 0) { log(`${p.name} wint de cadeaupot: +${geld(S.pot)}!`); p.cash += S.pot; S.pot = 0; }
@@ -98,15 +142,31 @@ function land(p, diep = 0) {
   } else if (v.type === 'naarafwas') naarAfwas(p);
   else if (v.type === 'afwas') log(`${p.name} kijkt even bij de afwas`);
 }
+// Kaarten komen van een geschudde stapel: elke kaart komt een keer voorbij voordat er opnieuw geschud wordt,
+// en na het schudden ligt nooit dezelfde kaart bovenop als de vorige keer.
+function pakKaart(stapel, aantal) {
+  let st = S.stapels[stapel];
+  if (!Array.isArray(st) || !st.length || st.some(i => !(i >= 0 && i < aantal))) {
+    st = Array.from({ length: aantal }, (x, i) => i);
+    for (let i = aantal - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [st[i], st[j]] = [st[j], st[i]]; }
+    const top = st.length - 1;
+    if (top > 0 && S.card && S.card.stapel === stapel && S.card.i === st[top]) [st[0], st[top]] = [st[top], st[0]];
+    S.stapels[stapel] = st;
+  }
+  return st.pop();
+}
 function trek(p, stapel, diep) {
-  const set = C.kaarten[stapel], i = Math.floor(Math.random() * set.length), k = set[i];
+  const set = C.kaarten[stapel];
+  if (!Array.isArray(set) || !set.length) return;
+  const i = pakKaart(stapel, set.length), k = set[i] || {}, bedrag = +k.geld || 0, rondje = +k.iedereen || 0, stappen = Math.trunc(+k.stappen || 0);
   S.card = { seq: ++S.cardSeq, stapel, i, wie: p.name };
   log(`${p.name} trekt een kaart: ${k.tekst}`);
-  if (k.geld) { p.cash += k.geld; if (k.geld < 0) S.pot -= k.geld; }
-  if (k.iedereen) actief().forEach(q => { if (q !== p) { q.cash -= k.iedereen; p.cash += k.iedereen; } });
+  if (bedrag > 0) p.cash += bedrag;
+  if (bedrag < 0) { betaal(p, -bedrag, null); S.pot -= bedrag; }
+  if (rondje) actief().forEach(q => { if (q !== p) { if (rondje > 0) betaal(q, rondje, p); else betaal(p, -rondje, q); } });
   if (k.afwas) naarAfwas(p);
-  else if (k.naar != null) ganaar(p, k.naar, diep + 1);
-  else if (k.stappen && diep < 3) stap(p, k.stappen, diep + 1);
+  else if (k.naar != null) ganaar(p, +k.naar, diep + 1);
+  else if (stappen && diep < 3) stap(p, stappen, diep + 1);
 }
 // ---- veiling: wie een vrije plek niet koopt, laat hem veilen onder alle spelers
 const BIEDSTAPPEN = [10, 50, 100];
@@ -119,8 +179,8 @@ function startVeiling(p, i) {
 }
 function checkVeiling() {
   const v = S.auction; if (!v) return;
-  // wie het volgende bod niet kan betalen, valt vanzelf af
-  actief().forEach(q => { if (q.id !== v.leader && q.cash < v.bid + BIEDSTAPPEN[0] && !v.uit.includes(q.id)) v.uit.push(q.id); });
+  // wie het volgende bod niet kan betalen of er niet is, valt vanzelf af
+  actief().forEach(q => { if (q.id !== v.leader && (q.cash < v.bid + BIEDSTAPPEN[0] || !q.on) && !v.uit.includes(q.id)) v.uit.push(q.id); });
   const over = actief().filter(q => !v.uit.includes(q.id));
   if (v.leader ? over.every(q => q.id === v.leader) : over.length === 0) eindeVeiling();
 }
@@ -133,40 +193,120 @@ function eindeVeiling() {
   rondAf(S.players[S.turn]);
 }
 function rondAf(p) { S.stage = S.again && !p.bankrupt ? 'roll' : 'done'; }
+
+// ---- einde van het spel: de eindstand op vermogen. Wie nog meedoet staat boven wie failliet is.
+function eindeSpel(tekst) {
+  S.eind = S.players.map(p => ({ id: p.id, name: p.name, w: p.bankrupt ? 0 : vermogen(S, p.id), uit: p.bankrupt }))
+    .sort((a, b) => a.uit - b.uit || b.w - a.w);
+  S.phase = 'end'; S.stage = 'done'; S.trade = null; S.auction = null; S.again = false;
+  S.winner = S.eind[0].name;
+  if (tekst) log(tekst);
+  log(`${S.winner} wint het spel${S.eind[0].uit ? '' : ` met ${geld(S.eind[0].w)}`}!`);
+}
+// Zet de beurt door. Geeft true terug als het spel daarbij is afgelopen (rondelimiet bereikt).
 function volgende() {
   S.doubles = 0; S.again = false; S.trade = null; S.auction = null;
-  for (let n = 0; n < 50; n++) {
-    S.turn = (S.turn + 1) % S.players.length;
+  const n = S.players.length, erbij = actief().filter(q => q.on).length;
+  for (let k = 0; k < 3 * n; k++) {
+    S.turn = (S.turn + 1) % n;
+    if (S.turn === 0) {
+      const duurVoor = huurKeer(S);
+      S.ronde++;
+      if (S.maxRondes > 0 && S.ronde > S.maxRondes) { S.ronde = S.maxRondes; eindeSpel(`De ${S.maxRondes} rondes zitten erop: de kas wordt opgemaakt`); return true; }
+      const keer = huurKeer(S);
+      if (S.maxRondes > 0) log(S.ronde === S.maxRondes ? `Laatste ronde!${keer > 1 ? ` Alle huur telt nu ${keer} keer` : ''}` : `Ronde ${S.ronde} van ${S.maxRondes}`);
+      else if (keer !== duurVoor) log(`Ronde ${S.ronde}: het feest wordt duurder, alle huur telt nu ${keer} keer`);
+    }
     const q = S.players[S.turn];
     if (q.bankrupt) continue;
     if (q.skip > 0) { q.skip--; log(`${q.name} staat nog af te wassen en slaat over`); continue; }
+    // wie er even niet is, houdt het spel niet op (zolang er nog minstens twee spelers wel zijn)
+    if (!q.on && erbij >= 2) { log(`${q.name} is er even niet en slaat over`); continue; }
     break;
   }
   S.stage = 'roll';
+  return false;
+}
+function verkoop(p, i) {
+  const v = C.vakken[i], l = S.level[i] || 0;
+  if (!v || S.owner[i] !== p.id) return false;
+  if (l > 0) {
+    if (l > 1) S.level[i] = l - 1; else delete S.level[i];
+    p.cash += slingerPrijs(v) / 2; log(`${p.name} haalt een ${C.upgradeNaam} weg bij ${v.naam}`);
+  } else {
+    if (!ruilbaar(S, i, p.id)) return false;
+    delete S.owner[i]; p.cash += v.prijs / 2;
+    log(`${p.name} verkoopt ${v.naam} terug voor ${geld(v.prijs / 2)}`);
+  }
+  return true;
+}
+// Lost een schuld af door te verkopen: eerst slingers, dan de goedkoopste plekken. Geeft terug of het gelukt is.
+function ruimOp(p) {
+  for (let n = 0; p.cash < 0 && n < 200; n++) {
+    const mijn = vakkenVan(S, p.id), i = mijn.find(j => S.level[j] > 0) ?? mijn.sort((a, b) => C.vakken[a].prijs - C.vakken[b].prijs)[0];
+    if (i == null || !verkoop(p, i)) break;
+  }
+  return p.cash >= 0;
+}
+// Failliet: de plekken gaan naar de speler aan wie je het geld schuldig bent, anders terug naar de bank.
+// In een spel met rondelimiet lig je er niet uit: je maakt een doorstart met een klein bedrag, zodat niemand
+// de rest van het feest hoeft toe te kijken. Zonder limiet (of wie zelf opgeeft zonder schuld) ligt uit het spel.
+function failliet(p) {
+  const e = p.cash < 0 && p.schuld != null ? speler(p.schuld) : null, erft = e && !e.bankrupt && e !== p ? e : null;
+  const mijn = vakkenVan(S, p.id), door = p.cash < 0 && S.maxRondes > 0;
+  mijn.forEach(i => { delete S.level[i]; if (erft) S.owner[i] = erft.id; else delete S.owner[i]; });
+  S.trade = null; delete p.schuld;
+  const waar = mijn.length ? (erft ? `; de plekken gaan naar ${erft.name}` : '; de plekken zijn weer vrij') : '';
+  if (door) {
+    p.cash = getal('doorstart', 300); p.door = (p.door || 0) + 1;
+    log(`${p.name} kan niet meer betalen${waar}. ${p.name} maakt een doorstart met ${geld(p.cash)}`);
+  } else {
+    p.bankrupt = true; p.cash = 0;
+    log(`${p.name} is failliet en ligt uit het spel${waar}`);
+  }
+  if (actief().length <= 1) eindeSpel(); else volgende();
+}
+// Beurt afdwingen (spelleider, of vanzelf als de speler aan de beurt weg is): een schuld wordt eerst afgelost.
+function dwing(cur) {
+  if (cur.cash < 0 && !ruimOp(cur)) return failliet(cur);
+  log(`De beurt van ${cur.name} wordt overgeslagen`); volgende();
 }
 
-function handel(pid, a) {
-  if (!a || !S) return;
+// Voert een actie uit. Geeft true terug als de stand veranderd is en verstuurd moet worden.
+function voerUit(pid, a) {
   const p = speler(pid), cur = S.players[S.turn];
-  const mijn = p && S.phase === 'play' && cur && cur.id === pid && !p.bankrupt;
+  const mijn = !!p && S.phase === 'play' && !!cur && cur.id === pid && !p.bankrupt;
+  const baas = pid === S.host;
   switch (a.t) {
     case 'join': {
-      const naam = String(a.name || '').trim().slice(0, 16) || 'Speler';
+      const naam = (typeof a.name === 'string' ? a.name : '').replace(/[<>]/g, '').trim().slice(0, 16) || 'Speler';
       if (p) { p.on = true; if (S.phase === 'lobby') p.name = naam; }
       else if (S.phase === 'lobby' && S.players.length < 6) {
         const k = [0, 1, 2, 3, 4, 5].find(n => !S.players.some(q => q.k === n));
         S.players.push({ id: pid, name: naam, k, pos: 0, cash: C.startGeld, skip: 0, bankrupt: false, on: true });
       }
-      break;
+      return true;      // ook een toeschouwer krijgt zo de stand toegestuurd
     }
-    case 'weg': if (p) p.on = false; break;
+    case 'weg':
+      if (!p || !p.on) return false;
+      p.on = false; checkVeiling();
+      return true;
+    // de spelleider kiest het aantal rondes (0 = doorspelen tot er een speler over is); mag ook tijdens het spel
+    case 'instel': {
+      const n = a.maxRondes;
+      if (!baas || S.phase === 'end' || !Number.isInteger(n) || n < 0 || n > 99 || n === S.maxRondes) return false;
+      if (S.phase === 'play' && n > 0 && n < S.ronde) return false;
+      S.maxRondes = n;
+      if (S.phase === 'play') log(n ? `De spelleider zet het einde op ronde ${n} (nu ronde ${S.ronde})` : 'De spelleider haalt de rondelimiet weg: doorspelen tot er een speler over is');
+      return true;
+    }
     case 'start':
-      if (pid !== S.host || S.phase !== 'lobby' || S.players.length < 2) return;
-      S.phase = 'play'; S.turn = 0; S.stage = 'roll';
-      log(`Het spel begint! ${S.players[0].name} mag gooien`);
-      break;
+      if (!baas || S.phase !== 'lobby' || S.players.length < 2) return false;
+      S.phase = 'play'; S.turn = 0; S.stage = 'roll'; S.ronde = 1;
+      log(`Het spel begint! ${S.maxRondes > 0 ? `We spelen ${S.maxRondes} rondes; daarna wint de rijkste. ` : ''}${S.players[0].name} mag gooien`);
+      return true;
     case 'roll': {
-      if (!mijn || S.stage !== 'roll' || S.trade) return;
+      if (!mijn || S.stage !== 'roll' || S.trade) return false;
       const d1 = rnd(), d2 = rnd(), dubbel = d1 === d2;
       S.dice = [d1, d2]; S.rollSeq++;
       S.doubles = dubbel ? S.doubles + 1 : 0;
@@ -175,112 +315,126 @@ function handel(pid, a) {
       if (S.doubles === 3) { log('Drie keer dubbel...'); naarAfwas(p); }
       else { S.again = dubbel; stap(p, d1 + d2, 0); }
       if (S.stage !== 'buy' && S.stage !== 'veiling') rondAf(p);
-      break;
+      return true;
     }
     case 'buy': {
-      if (!mijn || S.stage !== 'buy') return;
+      if (!mijn || S.stage !== 'buy') return false;
       const v = C.vakken[p.pos];
       if (S.owner[p.pos] == null && p.cash >= v.prijs) {
         p.cash -= v.prijs; S.owner[p.pos] = p.id;
         log(`${p.name} koopt ${v.naam} voor ${geld(v.prijs)}`);
       }
       rondAf(p);
-      break;
+      return true;
     }
     case 'pass':
-      if (!mijn || S.stage !== 'buy') return;
+      if (!mijn || S.stage !== 'buy') return false;
       S.stage = 'x';
       log(`${p.name} koopt ${C.vakken[p.pos].naam} niet`);
       startVeiling(p, p.pos);
       if (S.stage !== 'veiling') rondAf(p);
-      break;
+      return true;
     case 'bod': {
-      const v = S.auction, n = +a.n;
-      if (!v || !p || p.bankrupt || v.uit.includes(pid) || v.leader === pid || !BIEDSTAPPEN.includes(n) || v.bid + n > p.cash) return;
+      const v = S.auction, n = a.n;
+      if (!v || !p || p.bankrupt || v.uit.includes(pid) || v.leader === pid || !BIEDSTAPPEN.includes(n) || v.bid + n > p.cash) return false;
       v.bid += n; v.leader = pid;
       log(`${p.name} biedt ${geld(v.bid)}`);
       checkVeiling();
-      break;
+      return true;
     }
     case 'veilpas': {
       const v = S.auction;
-      if (!v || !p || v.leader === pid || v.uit.includes(pid)) return;
+      if (!v || !p || p.bankrupt || v.leader === pid || v.uit.includes(pid)) return false;
       v.uit.push(pid);
       checkVeiling();
-      break;
+      return true;
     }
     case 'upgrade': {
       const i = a.i, v = C.vakken[i];
-      if (!mijn || S.stage === 'buy' || S.stage === 'veiling' || !v || v.type !== 'straat' || S.owner[i] !== pid || !groepVol(S, i)) return;
-      const kost = C.groepen[v.groep].upgrade, l = S.level[i] || 0;
-      if (l >= 4 || p.cash < kost) return;
+      if (!mijn || S.stage === 'buy' || S.stage === 'veiling' || !Number.isInteger(i) || !v || S.owner[i] !== pid || !magVersieren(S, i)) return false;
+      const kost = slingerPrijs(v), l = S.level[i] || 0;
+      if (l >= 4 || p.cash < kost) return false;
       p.cash -= kost; S.level[i] = l + 1;
       log(`${p.name} hangt een ${C.upgradeNaam} op bij ${v.naam}`);
-      break;
+      return true;
     }
-    case 'sell': {
-      const i = a.i, v = C.vakken[i];
-      if (!mijn || S.stage === 'buy' || S.stage === 'veiling' || !v || S.owner[i] !== pid) return;
-      const l = S.level[i] || 0;
-      if (l > 0) { S.level[i] = l - 1; p.cash += C.groepen[v.groep].upgrade / 2; log(`${p.name} haalt een ${C.upgradeNaam} weg bij ${v.naam}`); }
-      else {
-        if (v.groep && C.vakken.some((w, j) => w.groep === v.groep && (S.level[j] || 0) > 0)) return;
-        delete S.owner[i]; p.cash += v.prijs / 2;
-        log(`${p.name} verkoopt ${v.naam} terug voor ${geld(v.prijs / 2)}`);
-      }
-      break;
+    case 'sell':
+      if (!mijn || S.stage === 'buy' || S.stage === 'veiling' || !Number.isInteger(a.i)) return false;
+      return verkoop(p, a.i);
+    // afwasdienst afkopen: wie moet afwassen kan zich vrijkopen met een bijdrage aan de cadeaupot
+    case 'afkoop': {
+      const kost = getal('afkoop', 50);
+      if (!p || S.phase !== 'play' || p.bankrupt || !(p.skip > 0) || p.cash < kost) return false;
+      p.cash -= kost; S.pot += kost; p.skip = 0;
+      log(`${p.name} koopt de afwas af: ${geld(kost)} in de cadeaupot`);
+      return true;
     }
-    case 'end': if (!mijn || S.stage !== 'done' || p.cash < 0 || S.trade) return; volgende(); break;
+    case 'end': if (!mijn || S.stage !== 'done' || p.cash < 0 || S.trade) return false; delete p.schuld; volgende(); return true;
     case 'ruil': {
-      if (!mijn || S.stage === 'buy' || S.stage === 'veiling' || S.trade) return;
-      const lijst = x => [...new Set(Array.isArray(x) ? x : [])].filter(Number.isInteger);
+      if (!mijn || S.stage === 'buy' || S.stage === 'veiling' || S.trade) return false;
+      const lijst = x => [...new Set(Array.isArray(x) ? x.slice(0, N) : [])].filter(Number.isInteger);
       const bedrag = x => Math.max(0, Math.floor(Number(x) || 0));
       const t = { from: pid, to: a.to, give: lijst(a.give), get: lijst(a.get), mg: bedrag(a.mg), mv: bedrag(a.mv) };
-      if (t.to === pid || !ruilGeldig(t) || !(t.give.length + t.get.length + t.mg + t.mv)) return;
+      if (typeof t.to !== 'string' || t.to === pid || !ruilGeldig(t) || !(t.give.length + t.get.length + t.mg + t.mv)) return false;
       S.trade = t;
       log(`${p.name} stelt ${speler(t.to).name} een ruil voor`);
-      break;
+      return true;
     }
     case 'ruilja': {
       const t = S.trade;
-      if (!t || t.to !== pid) return;
-      if (!ruilGeldig(t)) { S.trade = null; log('De ruil kan niet meer doorgaan'); break; }
+      if (!t || t.to !== pid || S.phase !== 'play') return false;
+      if (!ruilGeldig(t)) { S.trade = null; log('De ruil kan niet meer doorgaan'); return true; }
       const van = speler(t.from);
       t.give.forEach(i => { S.owner[i] = p.id; });
       t.get.forEach(i => { S.owner[i] = van.id; });
       van.cash += t.mv - t.mg; p.cash += t.mg - t.mv;
       log(`Ruil! ${van.name} geeft ${ruilTekst(t.give, t.mg)} en krijgt ${ruilTekst(t.get, t.mv)} van ${p.name}`);
       S.trade = null;
-      break;
+      return true;
     }
     case 'ruilnee': {
       const t = S.trade;
-      if (!t || (pid !== t.to && pid !== t.from)) return;
+      if (!t || !p || (pid !== t.to && pid !== t.from)) return false;
       log(pid === t.to ? `${p.name} wijst de ruil af` : `${p.name} trekt het ruilvoorstel in`);
       S.trade = null;
-      break;
+      return true;
     }
-    case 'bankrupt': {
-      if (!mijn || S.auction) return;
-      Object.keys(S.owner).forEach(i => { if (S.owner[i] === pid) { delete S.owner[i]; delete S.level[i]; } });
-      p.bankrupt = true; p.cash = 0; S.trade = null;
-      log(`${p.name} is failliet en ligt uit het spel`);
-      const over = actief();
-      if (over.length === 1) { S.phase = 'end'; S.winner = over[0].name; log(`${over[0].name} wint het spel!`); }
-      else volgende();
-      break;
-    }
+    case 'bankrupt':
+      if (!mijn || S.auction) return false;
+      failliet(p);
+      return true;
     case 'force':
-      if (pid !== S.host || S.phase !== 'play') return;
-      if (S.auction) { eindeVeiling(); break; }   // spelleider rondt een vastgelopen veiling af
-      log(`De beurt van ${cur.name} wordt overgeslagen`); volgende();
-      break;
+      if (!baas || S.phase !== 'play') return false;
+      if (S.auction) eindeVeiling();   // spelleider rondt een vastgelopen veiling af
+      else dwing(cur);
+      return true;
+    // de spelleider stopt het spel nu en laat de kas opmaken (het eten staat klaar)
+    case 'stop':
+      if (!baas || S.phase !== 'play') return false;
+      eindeSpel('De spelleider stopt het spel: de kas wordt opgemaakt');
+      return true;
     case 'opnieuw':
-      if (pid !== S.host || S.phase !== 'end') return;
-      { const pl = S.players, oudeCode = S.code; S = nieuweStand(S.host); S.code = oudeCode;
-        S.players = pl.map(q => ({ ...q, pos: 0, cash: C.startGeld, skip: 0, bankrupt: false })); }
-      break;
-    default: return;
+      if (!baas || S.phase !== 'end') return false;
+      { const oud = S; S = nieuweStand(oud.host); if (oud.code != null) S.code = oud.code; S.maxRondes = oud.maxRondes;
+        S.players = oud.players.map(q => ({ id: q.id, name: q.name, k: q.k, pos: 0, cash: C.startGeld, skip: 0, bankrupt: false, on: q.on })); }
+      return true;
+    default: return false;
   }
+}
+// Acties komen van andere toestellen: alles wat niet klopt wordt genegeerd. Gaat er toch iets mis, dan wordt
+// de stand van voor de actie teruggezet, zodat er nooit een half uitgevoerde actie naar de spelers gaat.
+function handel(pid, a) {
+  if (!S || !a || typeof a !== 'object' || typeof a.t !== 'string' || typeof pid !== 'string' || !pid || pid.length > 40) return;
+  // een bewaard spel van een oudere versie mist de nieuwere velden; dat speelt verder zonder rondelimiet
+  if (!('ronde' in S)) S.maxRondes = 0;
+  const leeg = nieuweStand(S.host);
+  Object.keys(leeg).forEach(k => { if (!(k in S)) S[k] = leeg[k]; });
+  const terug = JSON.stringify(S);
+  try {
+    if (!voerUit(pid, a)) return;
+    // de speler aan de beurt is weg: het spel loopt door zolang er nog minstens twee spelers zijn
+    const cur = S.players[S.turn];
+    if (S.phase === 'play' && !S.auction && cur && !cur.on && actief().filter(q => q.on).length >= 2) dwing(cur);
+  } catch (e) { S = JSON.parse(terug); handel.mis = (handel.mis || 0) + 1; handel.fout = e; return; }
   sync();
 }
