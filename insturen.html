@@ -53,6 +53,24 @@ details>summary{cursor:pointer;color:var(--goud);font-weight:700;min-height:44px
 .vragen{display:grid;gap:.45rem;margin-top:.3rem}
 .vragen button{text-align:left;font-weight:600;font-size:.9rem;min-height:44px;padding:.5em .8em;background:var(--nacht-2);color:var(--tekst);box-shadow:inset 0 0 0 2px var(--lijn)}
 .knoppen{display:grid;gap:.6rem}
+
+/* Stijl bordspel: zelfde rustige vlakke stijl als het spel */
+:root{--goud:#f0a34e;--goud-diep:#c97f2c;--inkt:#263453;--inkt-zacht:#5d6b8a;--creme-2:#e7e1d0;--rood:#e8776a;--rood-diep:#b9503f;--rood-licht:#f3a79d;--groen:#99c0a5;--groen-diep:#5f8f70;--blauw:#91b5cd;
+  --slinger-1:#e8776a;--slinger-2:#ecc66e;--slinger-3:#99c0a5;--slinger-4:#91b5cd;--slinger-5:#f5f1e6;--r-s:8px;--r-m:12px;--r-l:16px;
+  --font:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif}
+body::before{background:var(--nacht)}
+h1{color:#fff;background:none!important;-webkit-text-fill-color:currentColor!important;text-transform:uppercase;letter-spacing:.06em;font-weight:700}
+h2{color:#fff;font-weight:600}
+a{color:var(--creme)}
+.blok{box-shadow:none;border:1px solid #ffffff1f}
+input:focus,textarea:focus,select:focus{border-color:var(--creme);box-shadow:0 0 0 3px #f5f1e640}
+button,.knop{background:var(--creme);color:var(--inkt);box-shadow:none;font-weight:600;border:2px solid var(--creme)}
+button:active{transform:translateY(1px);box-shadow:none;background:var(--creme-2)}
+button.sec{background:transparent;color:var(--creme);box-shadow:none;border:2px solid var(--lijn)}
+button.rood{background:transparent;color:var(--rood-licht);box-shadow:none;border:2px solid var(--rood)}
+button.groen{background:var(--goud);color:var(--inkt);box-shadow:none;border-color:var(--goud)}
+input[type=file]::file-selector-button{background:var(--creme);color:var(--inkt);font-weight:600}
+.pl{width:1.3em;height:1.3em;object-fit:contain;vertical-align:-.3em}
 </style>
 </head>
 <body>

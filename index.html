@@ -8,7 +8,7 @@
 <link rel="icon" href="img/icoon-192.png">
 <link rel="apple-touch-icon" href="img/icoon-192.png">
 <title>Het Jubileumspel</title>
-<link rel="stylesheet" href="style.css?v=17">
+<link rel="stylesheet" href="style.css?v=18">
 </head>
 <body>
 <div id="confetti" aria-hidden="true"></div>
@@ -18,7 +18,7 @@
 <div id="diag" class="hidden" aria-hidden="true"></div>
 <!-- liggend op een telefoon is het spel te krap: style.css toont deze hint bij een lage, liggende schermstand (niet in tv-stand) -->
 <div id="draai" role="dialog" aria-label="Draai je telefoon rechtop"><div>
-  <div class="draai-ico" aria-hidden="true">📱</div>
+  <div class="draai-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="56" height="56" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/></svg></div>
   <b>Draai je telefoon rechtop</b>
   <p>Dan past het spel veel beter op je scherm.</p>
   <button id="bDraaiOk" class="sec">Toch zo doorgaan</button>
@@ -81,7 +81,7 @@
     <div id="midden">
       <div class="tt" id="mTitel"></div>
       <div class="ot" id="mSub"></div>
-      <div id="dobbel"><span>⚀</span><span>⚀</span></div>
+      <div id="dobbel"><span data-n="1"></span><span data-n="1"></span></div>
       <div id="pot"></div>
       <div id="log" role="button" tabindex="0" aria-label="Logboek: tik voor de hele geschiedenis"></div>
     </div>
@@ -147,15 +147,15 @@ function laadFout() {
   var d = document.createElement('div');
   d.id = 'laadFout'; d.setAttribute('role', 'alert');
   d.style.cssText = 'position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:1.5rem;background:#2b3a5c;color:#fdf6e8;text-align:center;font:1.1rem/1.4 system-ui,sans-serif';
-  d.innerHTML = '<div style="max-width:22rem;display:grid;gap:1rem"><div style="font-size:3rem" aria-hidden="true">📡</div><div><b>Het spel kon niet helemaal laden.</b><br>Controleer je internet en ververs de pagina.</div>'
+  d.innerHTML = '<div style="max-width:22rem;display:grid;gap:1rem"><div style="font-size:3rem" aria-hidden="true"><svg viewBox="0 0 24 24" width="56" height="56" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5a10 10 0 0 1 14 0M8 15.5a6 6 0 0 1 8 0M3 4l18 16"/><circle cx="12" cy="18.5" r=".8"/></svg></div><div><b>Het spel kon niet helemaal laden.</b><br>Controleer je internet en ververs de pagina.</div>'
     + '<button onclick="location.reload()" style="font:inherit;font-weight:700;min-height:48px;border:0;border-radius:14px;padding:.7em 1.1em;background:#f0a34e;color:#2b3a5c;cursor:pointer">Pagina verversen</button></div>';
   document.body.appendChild(d);
 }
 </script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
-<script src="config.js?v=17" onerror="laadFout()"></script>
-<script src="regels.js?v=17" onerror="laadFout()"></script>
-<script src="game.js?v=17" onerror="laadFout()"></script>
+<script src="config.js?v=18" onerror="laadFout()"></script>
+<script src="regels.js?v=18" onerror="laadFout()"></script>
+<script src="game.js?v=18" onerror="laadFout()"></script>
 </body>
 </html>

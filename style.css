@@ -619,3 +619,14 @@ ol.stappen li.nu{background:var(--nacht);color:#fff}
 .vak .pr{font-size:max(1.4cqw,9px)}
 .kaartin .kanim .pl{max-width:none;max-height:none;border:0;box-shadow:none;border-radius:0}
 #log div:nth-child(n+6){display:none}
+
+/* dobbelstenen: getekende stenen, ogen per data-n */
+#dobbel{font-size:0;gap:3.2cqw;filter:none}
+#dobbel span{width:12.5cqw;height:12.5cqw;border-radius:2.4cqw;border:.5cqw solid var(--inkt);background-color:var(--creme);box-shadow:0 .7cqw 0 #1b254099;--a:radial-gradient(circle at 27% 27%,var(--inkt) 0 8.5%,#0000 9.5%);--b:radial-gradient(circle at 73% 27%,var(--inkt) 0 8.5%,#0000 9.5%);--c:radial-gradient(circle at 27% 50%,var(--inkt) 0 8.5%,#0000 9.5%);--d:radial-gradient(circle at 50% 50%,var(--inkt) 0 8.5%,#0000 9.5%);--e:radial-gradient(circle at 73% 50%,var(--inkt) 0 8.5%,#0000 9.5%);--f:radial-gradient(circle at 27% 73%,var(--inkt) 0 8.5%,#0000 9.5%);--g:radial-gradient(circle at 73% 73%,var(--inkt) 0 8.5%,#0000 9.5%);}
+#dobbel span[data-n="1"]{background-image:var(--d)}
+#dobbel span[data-n="2"]{background-image:var(--a),var(--g)}
+#dobbel span[data-n="3"]{background-image:var(--a),var(--d),var(--g)}
+#dobbel span[data-n="4"]{background-image:var(--a),var(--b),var(--f),var(--g)}
+#dobbel span[data-n="5"]{background-image:var(--a),var(--b),var(--d),var(--f),var(--g)}
+#dobbel span[data-n="6"]{background-image:var(--a),var(--b),var(--c),var(--e),var(--f),var(--g)}
+#dobbel span:first-child{background-color:#fff9ea}

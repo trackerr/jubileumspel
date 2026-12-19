@@ -144,10 +144,65 @@ details.meer{display:grid;gap:.6rem}
 details.meer[open]>summary{margin-bottom:.5rem}
 details.meer>div{display:grid;gap:.6rem}
 #uit{font-family:ui-monospace,Consolas,monospace;font-size:.75rem;min-height:6em}
+
+/* Stijl bordspel: zelfde rustige vlakke stijl als het spel */
+:root{--goud:#f0a34e;--goud-diep:#c97f2c;--inkt:#263453;--inkt-zacht:#5d6b8a;--creme-2:#e7e1d0;--rood:#e8776a;--rood-diep:#b9503f;--rood-licht:#f3a79d;--groen:#99c0a5;--groen-diep:#5f8f70;--blauw:#91b5cd;
+  --slinger-1:#e8776a;--slinger-2:#ecc66e;--slinger-3:#99c0a5;--slinger-4:#91b5cd;--slinger-5:#f5f1e6;--r-s:8px;--r-m:12px;--r-l:16px;
+  --font:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif}
+body::before{background:var(--nacht)}
+h1{color:#fff;background:none!important;-webkit-text-fill-color:currentColor!important;text-transform:uppercase;letter-spacing:.06em;font-weight:700}
+h2{color:#fff;font-weight:600}
+a{color:var(--creme)}
+.blok{box-shadow:none;border:1px solid #ffffff1f}
+input:focus,textarea:focus,select:focus{border-color:var(--creme);box-shadow:0 0 0 3px #f5f1e640}
+button,.knop{background:var(--creme);color:var(--inkt);box-shadow:none;font-weight:600;border:2px solid var(--creme)}
+button:active{transform:translateY(1px);box-shadow:none;background:var(--creme-2)}
+button.sec{background:transparent;color:var(--creme);box-shadow:none;border:2px solid var(--lijn)}
+button.rood{background:transparent;color:var(--rood-licht);box-shadow:none;border:2px solid var(--rood)}
+button.groen{background:var(--goud);color:var(--inkt);box-shadow:none;border-color:var(--goud)}
+input[type=file]::file-selector-button{background:var(--creme);color:var(--inkt);font-weight:600}
+.pl{width:1.3em;height:1.3em;object-fit:contain;vertical-align:-.3em}
+#stappen button{border:0}
+#stappen button[aria-current]{color:#fff;background:var(--paneel)}
+#stappen button[aria-current] b{background:var(--creme);color:var(--inkt)}
+#stappen button.let-op::after{background:var(--rood)}
+.wissel button[aria-pressed=false]{background:transparent;color:var(--zacht);box-shadow:none;border:2px solid var(--lijn)}
+details.kaart>summary::after{color:var(--creme)}
+details.meer>summary{color:var(--creme)}
+#status b{color:#fff}
+.let{background:#f5f1e61a;border-left-color:var(--goud)}
+.let.erg{background:#e8776a26;border-left-color:var(--rood)}
+.goed{background:#99c0a526;border-left-color:var(--groen)}
+.s-ico .pl{width:2rem;height:2rem;object-fit:contain;border-radius:0;vertical-align:top}
+.kaartin{background:var(--creme);border-radius:14px;box-shadow:none;border:2px solid var(--inkt);padding:0 .8rem .8rem;justify-content:flex-start;gap:.6rem}
+.kaartin::before{display:none}
+.kstapel{align-self:stretch;margin:0 -.8rem;padding:.55rem .4rem;background:var(--rood);color:var(--inkt);letter-spacing:.08em;font-weight:700}
+.kaartin.verrassing .kstapel{background:var(--blauw)}
+.kanim{filter:none;font-size:3.4rem;margin-top:.4rem}
+.kanim .pl{width:1.5em;height:1.5em;max-width:none;max-height:none;border:0;border-radius:0;vertical-align:top}
+.kaartin img:not(.pl){border:2px solid var(--inkt);border-radius:8px}
+.kaartin .film{background:var(--creme-2)}
+.kaartin p{font-weight:600}
+.kaartin small{margin-top:auto}
+.tegel{border-radius:6px;box-shadow:none;grid-template-rows:9px 1fr}
+.tegel .t-ico .pl{width:1.5em;height:1.5em;vertical-align:top}
+.tegel .t-nm{font-weight:600}
+#meld{box-shadow:none;border:2px solid var(--inkt);border-left:6px solid var(--slinger-3);background:var(--creme)}
+.kieslbl{font-size:.85rem;color:var(--zacht);display:grid;gap:.25rem;align-content:start}
+.kies{display:flex;align-items:center;justify-content:center;gap:.5rem;min-height:46px;padding:.2em .6em;background:var(--creme)!important;color:var(--inkt)!important;border-color:var(--creme)!important}
+.kies .pl{width:2rem;height:2rem}
+#kiezer{background:var(--paneel);color:var(--tekst);border:2px solid var(--lijn);border-radius:var(--r-l);padding:1rem;width:min(92vw,460px);max-height:86vh}
+#kiezer::backdrop{background:#1b2540d9}
+#kiezer h2{margin-bottom:.7rem}
+#kiezerRooster{display:grid;grid-template-columns:repeat(auto-fill,minmax(56px,1fr));gap:.4rem;margin-bottom:.8rem}
+#kiezerRooster button{background:var(--creme);border-color:var(--creme);padding:.3rem;min-height:56px}
+#kiezerRooster .pl{width:100%;height:auto;aspect-ratio:1}
 </style>
 </head>
 <body>
 <div id="meld" class="hidden" role="status" aria-live="polite"></div>
+
+<dialog id="kiezer" aria-label="Plaatje kiezen"><h2>Kies een plaatje</h2><div id="kiezerRooster"></div><button type="button" class="sec" id="kiezerDicht">Sluiten</button></dialog>
 
 <nav id="stappen" aria-label="Stappen">
   <ol>
@@ -224,8 +279,8 @@ details.meer>div{display:grid;gap:.6rem}
     <h2 id="h3a">3. Kaarten</h2>
     <p>Er zijn twee stapels. Wie op een kaartvak komt, pakt een kaart: het verhaal verschijnt groot in beeld en daarna gebeurt er iets. Tik op een kaart om hem te bewerken.</p>
     <div class="wissel" role="group" aria-label="Kies een stapel">
-      <button type="button" data-stapel="herinnering" aria-pressed="true">📸 Herinnering <span id="n-herinnering"></span></button>
-      <button type="button" data-stapel="verrassing" aria-pressed="false">🎁 Verrassing <span id="n-verrassing"></span></button>
+      <button type="button" data-stapel="herinnering" aria-pressed="true">Herinnering <span id="n-herinnering"></span></button>
+      <button type="button" data-stapel="verrassing" aria-pressed="false">Verrassing <span id="n-verrassing"></span></button>
     </div>
     <button type="button" class="sec" id="bNieuw">+ Nieuwe kaart</button>
     <div id="k-herinnering" class="lijst"></div>
@@ -407,15 +462,22 @@ function effectZin(k) {
     : ef === 'iedereen' ? (w ? (w < 0 ? `De speler betaalt iedere andere speler ${bedrag(w)}.` : `De speler krijgt ${bedrag(w)} van iedere andere speler.`) : 'Vul een bedrag in.')
     : w ? (w < 0 ? `De speler betaalt ${bedrag(w)}.` : `De speler krijgt ${bedrag(w)}.`) : 'Vul een bedrag in.';
 }
+const BEELD = { '🚀': 'start', '🪜': 'zolder', '📸': 'herinnering', '🔧': 'garage', '🗄️': 'kantoortje', '🚲': 'bakfiets', '☕': 'koffie', '🥪': 'kantine',
+  '🧽': 'afwas', '⛱️': 'terras', '🛠️': 'werkplaats', '🎁': 'verrassing', '📦': 'magazijn', '🚌': 'partybus', '✨': 'showroom', '💝': 'cadeaupot',
+  '🥳': 'feestzaal', '🪑': 'vergaderzaal', '📚': 'bibliotheek', '🎨': 'atelier', '⛴️': 'boot', '🌿': 'daktuin', '🎪': 'paviljoen', '🍽️': 'corvee',
+  '🔭': 'sterrenwacht', '🎭': 'theater', '🎈': 'ballon', '💃': 'balzaal', '🏆': 'plein', '🎂': 'p-taart', '🥂': 'feestzaal', '🎉': 'p-knaller',
+  '🌟': 'p-ster', '🔨': 'hamer', '💰': 'geld', '🌭': 'worst', '🎤': 'microfoon', '🎟️': 'lot', '🎆': 'vuurwerk', '🎶': 'dans', '🎲': 'dobbel',
+  '🍰': 'taart', '🔑': 'sleutel', '❤️': 'hart', '🏠': 'huis', '⏰': 'klok' };
+function pl(e) { const b = BEELD[e]; return b ? '<img class="pl" src="img/vak/' + b + '.webp" alt="" draggable="false">' : esc(e || ''); }
 function voorbeeld(k, s) {
-  const beeld = k.video ? '<div class="film">🎬 Hier speelt het filmpje</div>'
+  const beeld = k.video ? '<div class="film">Hier speelt het filmpje</div>'
     : k.foto ? `<img src="${esc(k.foto)}" alt="Foto op de kaart" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'film',textContent:'Foto niet gevonden'}))">`
-    : `<div class="kanim a-${esc(k.anim || 'stuiter')}" aria-hidden="true">${esc(k.ico || '🎉')}</div>`;
+    : `<div class="kanim a-${esc(k.anim || 'stuiter')}" aria-hidden="true">${pl(k.ico || '🎉')}</div>`;
   return `<div class="kaartin ${s}"><div class="kstapel">${s} voor Anna</div>${beeld}<p class="${k.tekst.trim() ? '' : 'leeg'}">${esc(k.tekst.trim() || 'Hier komt je tekst')}</p><small>${k.van ? 'Ingestuurd door ' + esc(k.van) : '&nbsp;'}</small></div>`;
 }
 function kop(k) {
   const fout = kaartFout(k);
-  return `<span class="s-ico" aria-hidden="true">${k.foto && !k.video ? `<img src="${esc(k.foto)}" alt="" onerror="this.remove()">` : esc(k.video ? '🎬' : k.ico || '🎉')}</span><span class="s-tekst">${esc(k.tekst.trim() || 'Nieuwe kaart (nog leeg)')}</span>${fout ? `<span class="s-let" title="${esc(fout)}">let op</span>` : ''}`;
+  return `<span class="s-ico" aria-hidden="true">${k.foto && !k.video ? `<img src="${esc(k.foto)}" alt="" onerror="this.remove()">` : (k.video ? '<b>film</b>' : pl(k.ico || '🎉'))}</span><span class="s-tekst">${esc(k.tekst.trim() || 'Nieuwe kaart (nog leeg)')}</span>${fout ? `<span class="s-let" title="${esc(fout)}">let op</span>` : ''}`;
 }
 function alleKaarten() { return STAPELS.flatMap(s => E.kaarten[s]); }
 function kaartFout(k) {
@@ -445,12 +507,12 @@ function kaartHtml(s, k, i) {
       </div>
       <p class="uitleg" data-effzin>${esc(effectZin(k))} Zet dit ook in de tekst, want het spel laat alleen de tekst zien.</p>
       <div class="rij">
-        <label>Plaatje (emoji)<input data-p="${p}.ico" maxlength="8" value="${esc(k.ico)}"></label>
+        <div class="kieslbl">Plaatje<button type="button" class="sec kies" data-kies="${p}.ico" aria-label="Plaatje kiezen">${pl(k.ico)}<span>Kies</span></button></div>
         <label>Beweging van het plaatje<select data-p="${p}.anim">${Object.keys(ANIMS).map(a => `<option value="${a}" ${a === k.anim ? 'selected' : ''}>${ANIMS[a]}</option>`).join('')}</select></label>
       </div>
       <label>Ingestuurd door (mag leeg)<input data-p="${p}.van" maxlength="40" value="${esc(k.van)}" placeholder="Naam van de inzender"></label>
       <div>
-        <label>Foto op de kaart (mag leeg; komt in plaats van de emoji)<input type="file" accept="image/*" data-foto="${p}"></label>
+        <label>Foto op de kaart (mag leeg; komt in plaats van het plaatje)<input type="file" accept="image/*" data-foto="${p}"></label>
         ${k.foto ? `<div class="foto-rij" style="margin-top:.5rem"><img src="${esc(k.foto)}" alt="Gekozen foto" onerror="this.remove()"><span class="uitleg">${eigenFoto ? 'Foto bewaard in je versie (' + kb(k.foto.length) + ').' : 'Foto via link.'}</span><button type="button" class="rood klein" data-fotoweg="${p}">Foto weghalen</button></div>` : ''}
       </div>
       <details class="meer"><summary>Link naar een foto of filmpje</summary><div>
@@ -489,7 +551,7 @@ function kiesStapel(s) {
 // ---------------------------------------------------------------- bord
 function tegel(v) {
   const nm = kortNaam(v), lang = Math.max(...nm.split(/[ -]/).map(w => w.length)) > 11;
-  return `<i></i><div><span class="t-ico">${esc(v.ico)}</span><span class="t-nm${lang ? ' lang' : ''}">${esc(nm)}</span>${v.prijs ? `<span class="t-pr">${esc(E.munt)}${v.prijs}</span>` : ''}</div>`;
+  return `<i></i><div><span class="t-ico">${pl(v.ico)}</span><span class="t-nm${lang ? ' lang' : ''}">${esc(nm)}</span>${v.prijs ? `<span class="t-pr">${esc(E.munt)}${v.prijs}</span>` : ''}</div>`;
 }
 function vakFout(v, i) {
   const n = String(v.naam).trim().toLowerCase();
@@ -505,7 +567,7 @@ function tekenVakken() {
     const fout = vakFout(v, i);
     return `<div class="vak" data-v="${i}" style="${g ? '--g:' + esc(g) : ''}" role="group" aria-labelledby="${id}"><h3 id="${id}">${i + 1}. ${SOORT[v.type] || ''}${v.groep ? ' · kleur ' + esc(v.groep) : ''}</h3>
       <div class="v-velden">
-        <label>Emoji<input data-p="${p}.ico" maxlength="8" value="${esc(v.ico)}"></label>
+        <div class="kieslbl">Plaatje<button type="button" class="sec kies" data-kies="${p}.ico" aria-label="Plaatje kiezen">${pl(v.ico)}</button></div>
         <label>Naam<input data-p="${p}.naam" maxlength="28" value="${esc(v.naam)}" class="${fout ? 'mis' : ''}"></label>
         <label class="breed">Korte naam voor op het bord (mag leeg)<input data-p="${p}.kort" maxlength="16" value="${esc(v.kort)}" placeholder="${esc(kortNaam({ naam: v.naam }))}"></label>
         ${geld ? `<div class="v-geld">${geld}</div>` : ''}
@@ -585,6 +647,8 @@ function tekenAlles() {
 }
 
 // ---------------------------------------------------------------- invoer
+let kiesPad = '';
+$('#kiezerRooster').innerHTML = Object.keys(BEELD).filter((e, i, a) => a.findIndex(x => BEELD[x] === BEELD[e]) === i).map(e => `<button type="button" class="sec" data-beeld="${e}" aria-label="${BEELD[e].replace(/^p-/, '')}">${pl(e)}</button>`).join('');
 document.addEventListener('input', e => {
   const el = e.target;
   if (el.dataset.p) {
@@ -615,6 +679,14 @@ document.addEventListener('click', e => {
   const d = b.dataset;
   if (d.stap && b.closest('#stappen,.stapvoet')) return naarStap(d.stap, true);
   if (d.stapel) return kiesStapel(d.stapel);
+  if (d.kies) { kiesPad = d.kies; return $('#kiezer').showModal(); }
+  if (d.beeld) {
+    zet(kiesPad, d.beeld); $('#kiezer').close();
+    const kb = document.querySelector(`[data-kies="${kiesPad}"]`);
+    if (kb) { kb.innerHTML = pl(d.beeld) + (kb.closest('.kaart') ? '<span>Kies</span>' : ''); if (kb.closest('.kaart')) ververs(kb); else verversVakken(); }
+    return gewijzigd();
+  }
+  if (b.id === 'kiezerDicht') return $('#kiezer').close();
   if (d.weg) {
     const [s, i] = d.weg.split('.');
     if (E.kaarten[s].length < 2) return meld('Elke stapel heeft minstens één kaart nodig. Pas deze kaart aan in plaats van hem te verwijderen.', true);
@@ -687,7 +759,7 @@ $('#bKopie').onclick = () => { if (linkKlaar()) kopieer(instuurLink(), $('#link'
 $('#bBekijk').onclick = () => { if (linkKlaar()) window.open(instuurLink(), '_blank', 'noopener'); };
 
 // inzending (zoals insturen.html die verstuurt) omzetten naar een kaart
-const SOORT_ICO = { anekdote: '📖', weetje: '💡', blunder: '🙈', 'mooie herinnering': '💛' };
+const SOORT_ICO = { anekdote: '📚', weetje: '🌟', blunder: '🎭', 'mooie herinnering': '❤️' };
 $('#bPlak').onclick = () => {
   const t = $('#plak').value.replace(/\r/g, '').trim();
   if (!t) { meld('Plak eerst een inzending in het vak.', true); return $('#plak').focus(); }

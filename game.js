@@ -22,7 +22,7 @@ const BEELD = { '🚀': 'start', '🪜': 'zolder', '📸': 'herinnering', '🔧'
   '🍰': 'taart', '🔑': 'sleutel', '❤️': 'hart', '🏠': 'huis', '⏰': 'klok' };
 function pl(e) { const b = BEELD[e]; return b ? '<img class="pl" src="img/vak/' + b + '.webp" alt="" draggable="false">' : esc(e || ''); }
 const PION = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a4.200 4.200 0 0 0-2.800 7.300C8.400 9.700 8 10.300 8 11h2.200c-.2 3.200-1.300 5.200-3.400 6.800-.5.400-.8.900-.8 1.500V21a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-1.700c0-.6-.3-1.100-.8-1.500-2.100-1.600-3.200-3.600-3.400-6.800H16c0-.700-.4-1.300-1.200-1.700A4.200 4.200 0 0 0 12 2z" fill="currentColor"/></svg>';
-const VLAK = ['⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
+const steen = (el, n) => { el.dataset.n = n; };   // de ogen tekent style.css
 
 const opslag = LOKAAL ? sessionStorage : localStorage;   // vast id per apparaat, zodat je na opnieuw verbinden je plek terugkrijgt
 const me = opslag.jubId || (opslag.jubId = Math.random().toString(36).slice(2, 10));
@@ -538,7 +538,7 @@ function geldFx(rij, van, naar, delen) {
 function rolAnimatie(d) {
   return new Promise(klaar => {
     const box = $('#dobbel'), el = box.children, nr = animatieNr;
-    const eind = () => { box.classList.remove('rol', 'fx-schud'); el[0].textContent = VLAK[d[0] - 1]; el[1].textContent = VLAK[d[1] - 1]; box.setAttribute('aria-label', 'Gegooid: ' + d[0] + ' en ' + d[1]); };
+    const eind = () => { box.classList.remove('rol', 'fx-schud'); steen(el[0], d[0]); steen(el[1], d[1]); box.setAttribute('aria-label', 'Gegooid: ' + d[0] + ' en ' + d[1]); };
     if (document.hidden) { eind(); return klaar(); }
     box.classList.add('rol', 'fx-schud');
     if (navigator.vibrate) navigator.vibrate([60, 40, 60, 40, 120]);
@@ -549,7 +549,7 @@ function rolAnimatie(d) {
         clearInterval(t); eind(); fx(el[0], 'fx-stuiter', 700); fx(el[1], 'fx-stuiter', 700);
         return setTimeout(klaar, 450);
       }
-      el[0].textContent = VLAK[rnd() - 1]; el[1].textContent = VLAK[rnd() - 1];
+      steen(el[0], rnd()); steen(el[1], rnd());
     }, 90);
   });
 }
@@ -756,7 +756,7 @@ function teken() {
   if (bordGetoond) bordNu.forEach((s, i) => { if (s !== bordGetoond[i]) fx(cellen.children[i], 'fx-pop', 700); });
   bordGetoond = bordNu;
   if (potGetoond !== V.pot) { if (potGetoond != null) fx($('#pot'), 'fx-stuiter', 900); potGetoond = V.pot; }
-  if (!bezigMetRol) { $('#dobbel').children[0].textContent = VLAK[V.dice[0] - 1]; $('#dobbel').children[1].textContent = VLAK[V.dice[1] - 1]; }
+  if (!bezigMetRol) { steen($('#dobbel').children[0], V.dice[0]); steen($('#dobbel').children[1], V.dice[1]); }
   $('#pot').textContent = [V.phase === 'end' ? 'Het spel is afgelopen' : 'ronde' in V ? (laatsteRonde(V) ? 'Laatste ronde!' : 'Ronde ' + V.ronde + (V.maxRondes > 0 ? ' van ' + V.maxRondes : '')) + (keerHuur(V) > 1 ? ' Alle huur telt ' + keerHuur(V) + ' keer' : '') : '', V.pot ? 'Cadeaupot: ' + geld(V.pot) : ''].filter(Boolean).join(' · ');
   $('#bStop').classList.toggle('hidden', !(isHost && spelend && 'eind' in V));
   $('#log').innerHTML = V.log.length ? V.log.slice(-6).reverse().map(t => '<div>' + esc(t) + '</div>').join('') : '<div>Hier lees je straks wat er gebeurt.</div>';
