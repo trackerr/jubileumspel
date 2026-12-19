@@ -2,11 +2,12 @@
 <html lang="nl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14213d">
 <title>Stuur je verhaal in</title>
 <style>
 *{box-sizing:border-box}
-:root{--nacht:#14213d;--nacht-2:#1b2c50;--paneel:#223a66;--paneel-2:#2f4f86;--lijn:#44629a;--goud:#fca311;--goud-diep:#c77700;--inkt:#14213d;--tekst:#fdf6e8;--zacht:#b9c8e0;--rood:#c2183a;--groen:#25d366;
+:root{--nacht:#14213d;--nacht-2:#1b2c50;--paneel:#223a66;--paneel-2:#2f4f86;--lijn:#44629a;--goud:#fca311;--goud-diep:#c77700;--inkt:#14213d;--tekst:#fdf6e8;--zacht:#b9c8e0;--rood:#e63946;--rood-diep:#9c1f2a;--groen:#2a9d8f;--groen-diep:#1b6b62;--creme:#fdf0d5;
   --slinger-1:#e63946;--slinger-2:#fca311;--slinger-3:#2a9d8f;--slinger-4:#8ecae6;--slinger-5:#fdf0d5;--r-s:10px;--r-m:14px;--r-l:20px;--slinger-b:26px;
   --font:ui-rounded,"SF Pro Rounded","Segoe UI Variable Display","Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
@@ -17,7 +18,7 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;ba
   radial-gradient(circle at 40% 80%,var(--slinger-3) 0 1.5px,transparent 2.5px) 0 0/170px 190px,
   radial-gradient(circle at 15% 0%,#1f3a6e 0,transparent 50%),radial-gradient(circle at 90% 100%,#5c1f2a 0,transparent 50%),var(--nacht)}
 /* slinger boven de titel, net als in het spel */
-main::before{content:"";display:block;height:22px;margin:0 -.3rem;
+.slinger{display:block;height:22px;margin:0 -.3rem;
   background:repeating-linear-gradient(90deg,var(--slinger-1) 0 var(--slinger-b),var(--slinger-2) 0 calc(var(--slinger-b)*2),var(--slinger-3) 0 calc(var(--slinger-b)*3),var(--slinger-4) 0 calc(var(--slinger-b)*4),var(--slinger-5) 0 calc(var(--slinger-b)*5));
   -webkit-mask:conic-gradient(from -30deg at 50% 100%,#000 60deg,#0000 0) 0 0/var(--slinger-b) 100% round;mask:conic-gradient(from -30deg at 50% 100%,#000 60deg,#0000 0) 0 0/var(--slinger-b) 100% round}
 h1{color:var(--goud);margin:.2em 0 0;font-size:clamp(1.6rem,6.5vw,2.1rem);line-height:1.1;font-weight:800;text-wrap:balance}
@@ -26,55 +27,158 @@ p{color:var(--zacht);margin:0}
 a{color:var(--goud)}
 .blok{background:var(--paneel);border:1px solid #ffffff14;border-radius:var(--r-l);padding:1rem;display:grid;gap:.75rem;box-shadow:0 2px 8px #0006}
 input,textarea,select{font:inherit;width:100%;min-width:0;min-height:46px;padding:.6em .7em;border-radius:var(--r-m);border:2px solid var(--lijn);background:var(--nacht-2);color:#fff}
-input::placeholder,textarea::placeholder{color:#a69bd0}
-input:focus,textarea:focus,select:focus{outline:none;border-color:var(--goud);box-shadow:0 0 0 3px #ffc94d40}
+input::placeholder,textarea::placeholder{color:#8fa3c8}
+input:focus,textarea:focus,select:focus{outline:none;border-color:var(--goud);box-shadow:0 0 0 3px #fca31155}
 button{font:inherit;font-weight:700;border:0;border-radius:var(--r-m);padding:.7em 1em;min-height:48px;background:linear-gradient(180deg,#ffc45c,var(--goud));color:var(--inkt);cursor:pointer;box-shadow:0 3px 0 var(--goud-diep),0 2px 8px #0006;transition:transform .08s,box-shadow .08s;touch-action:manipulation}
 button:active{transform:translateY(2px);box-shadow:0 1px 0 var(--goud-diep)}
 button.sec{background:var(--paneel-2);color:#fff;box-shadow:0 3px 0 #223a66,0 2px 8px #0006}
-button.rood{background:var(--rood);color:#fff;box-shadow:0 3px 0 #7d0d24,0 2px 8px #0006}
-button.wa{background:var(--groen);color:#06250f;box-shadow:0 3px 0 #128a3f,0 2px 8px #0006}
+button.groen{background:var(--groen);color:#04211d;box-shadow:0 3px 0 var(--groen-diep),0 2px 8px #0006}
 :focus-visible{outline:3px solid #fff;outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
-main{max-width:480px;margin:0 auto;padding:1.2rem;display:grid;gap:1rem}
+main{max-width:520px;margin:0 auto;padding:1.2rem 1rem 3rem;display:grid;gap:1rem}
+h2{margin:0;font-size:1.15rem;color:var(--goud)}
 label{font-size:.9rem;color:var(--zacht);display:grid;gap:.3rem}
 textarea{min-height:9em;resize:vertical}
-button{background:var(--groen);color:#06250f;box-shadow:0 3px 0 #128a3f,0 2px 8px #0006}
-button:active{box-shadow:0 1px 0 #128a3f}
-small{color:var(--zacht)}
+small,.uitleg{color:var(--zacht);font-size:.85rem}
+.hidden{display:none!important}
+.mis{border-color:var(--rood)!important}
+.fout{color:#ffb3b8;font-size:.85rem;font-weight:700}
+.onder{display:flex;justify-content:space-between;gap:.6rem;font-size:.8rem;color:var(--zacht)}
+.onder span:last-child{font-variant-numeric:tabular-nums;white-space:nowrap}
+.let{background:#3b2a12;border-left:6px solid var(--goud);border-radius:var(--r-s);padding:.7rem .8rem;color:var(--creme);font-size:.95rem;display:grid;gap:.4rem}
+.goed{background:#12413b;border:2px solid var(--groen);border-radius:var(--r-l);padding:1rem;color:var(--creme);display:grid;gap:.75rem}
+.goed p{color:var(--creme)}
+.goed ol{margin:0;padding-left:1.3rem;display:grid;gap:.3rem}
+details>summary{cursor:pointer;color:var(--goud);font-weight:700;min-height:44px;display:flex;align-items:center}
+.vragen{display:grid;gap:.45rem;margin-top:.3rem}
+.vragen button{text-align:left;font-weight:600;font-size:.9rem;min-height:44px;padding:.5em .8em;background:var(--nacht-2);color:var(--tekst);box-shadow:inset 0 0 0 2px var(--lijn)}
+.knoppen{display:grid;gap:.6rem}
 </style>
 </head>
 <body>
 <main>
-  <h1 id="t"></h1>
-  <p>Ken jij een mooi verhaal, een blunder of een weetje over de jubilaris? Stuur het in. De leukste inzendingen worden kaarten in het spel.</p>
-  <div class="blok">
-    <label>Jouw naam<input id="naam" maxlength="40"></label>
-    <label>Soort
+  <span class="slinger" aria-hidden="true"></span>
+  <h1 id="t">Stuur je verhaal in</h1>
+  <p id="intro">Ken jij een mooi verhaal, een blunder of een weetje over de jubilaris? Schrijf het hier op. De leukste inzendingen worden kaarten in het spel dat we op het feest spelen.</p>
+
+  <div class="let hidden" id="geenOrg">
+    <b>Deze link is niet compleet</b>
+    <span>In de link ontbreekt naar wie je verhaal moet. Vraag de organisator om de instuurlink opnieuw te sturen. Je kunt je verhaal hieronder wel alvast schrijven en het zelf naar de organisator sturen.</span>
+  </div>
+
+  <form class="blok" id="form" novalidate>
+    <label>Jouw naam<input id="naam" maxlength="40" autocomplete="name" required>
+      <span class="fout hidden" id="fNaam">Vul je naam in, dan weten we van wie het verhaal komt.</span></label>
+    <label>Wat voor verhaal is het?
       <select id="soort"><option>Anekdote</option><option>Weetje</option><option>Blunder</option><option>Mooie herinnering</option></select>
     </label>
-    <label>Wanneer ongeveer? (mag leeg)<input id="jaar" maxlength="30" placeholder="Bijv. zomer 2009"></label>
-    <label>Jouw verhaal<textarea id="tekst" maxlength="1500"></textarea></label>
-    <button id="wa">Verstuur via WhatsApp</button>
-    <button id="mail" class="sec">Verstuur via e-mail</button>
-    <small>Heb je er een foto of filmpje bij? Stuur die daarna in hetzelfde gesprek mee.</small>
+    <label>Wanneer was het ongeveer? (mag leeg)<input id="jaar" maxlength="30" placeholder="Bijv. zomer 2009"></label>
+    <details id="hulp">
+      <summary>Geen idee wat je moet schrijven? Kies een vraag</summary>
+      <div class="vragen">
+        <button type="button" data-begin="Het grappigste moment was toen " data-soort="Anekdote">Wat is het grappigste dat jullie samen meemaakten?</button>
+        <button type="button" data-begin="De mooiste blunder: " data-soort="Blunder">Welke blunder wordt nog steeds opgehaald?</button>
+        <button type="button" data-begin="Typisch: " data-soort="Weetje">Welke uitspraak of gewoonte is echt typisch?</button>
+        <button type="button" data-begin="Bijna niemand weet dat " data-soort="Weetje">Wat weet bijna niemand?</button>
+        <button type="button" data-begin="Ik vergeet nooit meer dat " data-soort="Mooie herinnering">Welk uitje, feest of moment vergeet je nooit?</button>
+        <button type="button" data-begin="We leerden elkaar kennen toen " data-soort="Mooie herinnering">Hoe leerden jullie elkaar kennen?</button>
+      </div>
+    </details>
+    <label>Jouw verhaal<textarea id="tekst" maxlength="1000" required placeholder="Bijv. Weet je nog dat we met de hele afdeling vastzaten in de lift en jij als enige een rol drop bij je had?"></textarea>
+      <span class="onder"><span id="tip">Kort is prima: twee of drie zinnen passen precies op een kaart.</span><span id="teller">0 tekens</span></span>
+      <span class="fout hidden" id="fTekst">Schrijf eerst je verhaal.</span></label>
+    <div class="knoppen">
+      <button type="button" class="groen" id="wa">Verstuur via WhatsApp</button>
+      <button type="button" id="mail">Verstuur via e-mail</button>
+      <button type="button" class="sec" id="kopie">Kopieer mijn verhaal</button>
+    </div>
+    <small id="voet">Je verhaal wordt klaargezet in een bericht aan de organisator. Heb je er een foto of filmpje bij? Stuur die daarna in hetzelfde gesprek mee.</small>
+  </form>
+
+  <div class="goed hidden" id="klaar" role="status" tabindex="-1">
+    <h2>Bijna klaar!</h2>
+    <p id="klaarTekst"></p>
+    <ol id="klaarStappen"></ol>
+    <div class="knoppen">
+      <button type="button" id="nogEen">Het is verstuurd: nog een verhaal insturen</button>
+      <button type="button" class="sec" id="terug">Het lukte niet: terug naar mijn verhaal</button>
+    </div>
   </div>
 </main>
 <script src="config.js"></script>
 <script>
+'use strict';
 // De organisator deelt een link met zijn eigen gegevens erin (achter het #), zodat die niet in de openbare code hoeven te staan.
-const C = window.SPEL, $ = s => document.querySelector(s), H = new URLSearchParams(location.hash.slice(1));
-const o = { whatsapp: (H.get('w') || (C.organisator || {}).whatsapp || '').replace(/\D/g, ''), email: H.get('e') || (C.organisator || {}).email || '' };
-if (H.get('t')) C.titel = H.get('t').slice(0, 40);
-$('#t').textContent = 'Jouw verhaal voor ' + C.titel;
-$('#naam').value = localStorage.jubNaam || '';
+const C = window.SPEL || {}, $ = s => document.querySelector(s);
+let H; try { H = new URLSearchParams(location.hash.slice(1)); } catch (e) { H = new URLSearchParams(); }
+const org = C.organisator || {};
+const o = { whatsapp: String(H.get('w') || org.whatsapp || '').replace(/\D/g, '').slice(0, 15), email: String(H.get('e') || org.email || '').trim().slice(0, 80) };
+if (!/^[^\s@,;?&]+@[^\s@,;?&]+\.[^\s@,;?&]+$/.test(o.email)) o.email = '';
+if (o.whatsapp.length < 8) o.whatsapp = '';
+const titel = (H.get('t') || C.titel || 'het jubileumspel').replace(/[<>]/g, '').slice(0, 40);
+const opslag = { get: k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }, set: (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch (e) {} } };
+
+$('#t').textContent = 'Jouw verhaal voor ' + titel;
+document.title = 'Jouw verhaal voor ' + titel;
+$('#naam').value = opslag.get('jubNaam');
+$('#tekst').value = opslag.get('jubConcept');
+if (!o.whatsapp && !o.email) {
+  $('#geenOrg').classList.remove('hidden'); $('#mail').classList.add('hidden');
+  $('#wa').textContent = 'Kies zelf iemand in WhatsApp';
+  $('#voet').textContent = 'Stuur je verhaal zelf naar de organisator: via WhatsApp, of kopieer het en plak het in een e-mail.';
+} else {
+  if (!o.whatsapp) $('#wa').classList.add('hidden');
+  if (!o.email) $('#mail').classList.add('hidden');
+  if (!o.whatsapp) $('#mail').classList.add('groen');
+}
+
+function tel() {
+  const n = $('#tekst').value.length;
+  $('#teller').textContent = n + (n === 1 ? ' teken' : ' tekens');
+  $('#tip').textContent = n > 240 ? 'Mooi verhaal! Het is langer dan een kaart: de organisator kort het in.' : n >= 990 ? 'Dit is het maximum.' : 'Kort is prima: twee of drie zinnen passen precies op een kaart.';
+  if (n) { $('#fTekst').classList.add('hidden'); $('#tekst').classList.remove('mis'); }
+}
+$('#tekst').addEventListener('input', () => { tel(); opslag.set('jubConcept', $('#tekst').value); });
+$('#naam').addEventListener('input', () => { if ($('#naam').value.trim()) { $('#fNaam').classList.add('hidden'); $('#naam').classList.remove('mis'); } });
+document.querySelectorAll('.vragen button').forEach(b => b.onclick = () => {
+  const t = $('#tekst');
+  if (!t.value.trim()) t.value = b.dataset.begin;
+  t.placeholder = b.textContent;
+  $('#soort').value = b.dataset.soort; $('#hulp').open = false;
+  t.focus(); t.setSelectionRange(t.value.length, t.value.length); tel();
+});
+$('#form').addEventListener('submit', e => e.preventDefault());
+
 function bericht() {
   const n = $('#naam').value.trim(), t = $('#tekst').value.trim();
-  if (!n || !t) { alert('Vul je naam en je verhaal in.'); return null; }
-  localStorage.jubNaam = n;
-  return `Inzending voor ${C.titel}\nVan: ${n}\nSoort: ${$('#soort').value}\nWanneer: ${$('#jaar').value.trim() || '-'}\n\n${t}`;
+  $('#fNaam').classList.toggle('hidden', !!n); $('#naam').classList.toggle('mis', !n);
+  $('#fTekst').classList.toggle('hidden', !!t); $('#tekst').classList.toggle('mis', !t);
+  if (!n || !t) { (n ? $('#tekst') : $('#naam')).focus(); return null; }
+  opslag.set('jubNaam', n);
+  return `Inzending voor ${titel}\nVan: ${n}\nSoort: ${$('#soort').value}\nWanneer: ${$('#jaar').value.trim() || '-'}\n\n${t}`;
 }
-$('#wa').onclick = () => { const b = bericht(); if (b) window.open('https://wa.me/' + (o.whatsapp || '') + '?text=' + encodeURIComponent(b), '_blank'); };
-$('#mail').onclick = () => { const b = bericht(); if (b) location.href = 'mailto:' + (o.email || '') + '?subject=' + encodeURIComponent('Inzending ' + C.titel) + '&body=' + encodeURIComponent(b); };
+function klaar(hoe) {
+  const app = hoe === 'wa' ? 'WhatsApp' : 'je mailprogramma';
+  $('#klaarTekst').textContent = hoe === 'kopie' ? 'Je verhaal is gekopieerd, maar nog niet verstuurd.' : `Je verhaal staat klaar in ${app}, maar is nog niet verstuurd.`;
+  $('#klaarStappen').innerHTML = (hoe === 'kopie'
+    ? ['Open WhatsApp of je e-mail en begin een bericht aan de organisator.', 'Houd het tekstvak ingedrukt en kies Plakken.', 'Druk op verzenden.']
+    : [`Ga naar ${app} (die is zojuist geopend).`, o.whatsapp || o.email ? 'Je verhaal staat er al in. Verander er liever niets aan de eerste regels.' : 'Kies de organisator als ontvanger.', 'Druk daar op de verzendknop. Pas dan komt je verhaal aan.', 'Foto of filmpje erbij? Stuur die daarna in hetzelfde gesprek.']
+  ).map(s => `<li>${s}</li>`).join('');
+  $('#form').classList.add('hidden'); $('#klaar').classList.remove('hidden'); $('#klaar').focus(); window.scrollTo(0, 0);
+}
+$('#wa').onclick = () => { const b = bericht(); if (!b) return; window.open('https://wa.me/' + o.whatsapp + '?text=' + encodeURIComponent(b), '_blank', 'noopener'); klaar('wa'); };
+$('#mail').onclick = () => { const b = bericht(); if (!b) return; klaar('mail'); location.href = 'mailto:' + encodeURIComponent(o.email).replace(/%40/g, '@') + '?subject=' + encodeURIComponent('Inzending ' + titel) + '&body=' + encodeURIComponent(b.replace(/\n/g, '\r\n')); };
+$('#kopie').onclick = async () => {
+  const b = bericht(); if (!b) return;
+  let ok = false;
+  try { await navigator.clipboard.writeText(b); ok = true; }
+  catch (e) { const h = document.createElement('textarea'); h.value = b; document.body.appendChild(h); h.select(); try { ok = document.execCommand('copy'); } catch (x) {} h.remove(); }
+  if (ok) klaar('kopie'); else { $('#voet').textContent = 'Kopiëren lukt niet vanzelf op dit toestel. Selecteer je verhaal en kopieer het zelf.'; $('#tekst').focus(); $('#tekst').select(); }
+};
+$('#nogEen').onclick = () => { $('#tekst').value = ''; $('#jaar').value = ''; opslag.set('jubConcept', ''); $('#tekst').placeholder = 'Nog een verhaal? Schrijf het hier.'; toon(); };
+$('#terug').onclick = toon;
+function toon() { $('#klaar').classList.add('hidden'); $('#form').classList.remove('hidden'); tel(); $('#tekst').focus(); }
+tel();
 </script>
 </body>
 </html>
