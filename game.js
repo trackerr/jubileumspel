@@ -10,8 +10,18 @@ if (!geladen) { if (window.laadFout) window.laadFout(); throw new Error('Het spe
 const PREFIX = 'jubileumspel-v1-';
 const QS = new URLSearchParams(location.search);
 const LOKAAL = QS.has('lokaal');           // testmodus: tabbladen in dezelfde browser, zonder internet
-const KLEUREN = ['#e63946', '#2a9d8f', '#f4a261', '#4895ef', '#b5179e', '#8ac926'];
+const KLEUREN = ['#dd5f52', '#2f8f83', '#e59a2f', '#4a7fc1', '#8a68bd', '#6c9f45'];
 const PIONNEN = ['🎈', '🎂', '🥂', '🎁', '🎉', '🌟'];
+// Eigen plaatjes (img/vak/*.webp) voor de emoji die het spel kent: zo ziet het bord er op elk toestel hetzelfde uit.
+// Een emoji die hier niet staat (bijvoorbeeld zelf gekozen in de maker) wordt gewoon als emoji getoond.
+const BEELD = { '🚀': 'start', '🪜': 'zolder', '📸': 'herinnering', '🔧': 'garage', '🗄️': 'kantoortje', '🚲': 'bakfiets', '☕': 'koffie', '🥪': 'kantine',
+  '🧽': 'afwas', '⛱️': 'terras', '🛠️': 'werkplaats', '🎁': 'verrassing', '📦': 'magazijn', '🚌': 'partybus', '✨': 'showroom', '💝': 'cadeaupot',
+  '🥳': 'feestzaal', '🪑': 'vergaderzaal', '📚': 'bibliotheek', '🎨': 'atelier', '⛴️': 'boot', '🌿': 'daktuin', '🎪': 'paviljoen', '🍽️': 'corvee',
+  '🔭': 'sterrenwacht', '🎭': 'theater', '🎈': 'ballon', '💃': 'balzaal', '🏆': 'plein', '🎂': 'p-taart', '🥂': 'feestzaal', '🎉': 'p-knaller',
+  '🌟': 'p-ster', '🔨': 'hamer', '💰': 'geld', '🌭': 'worst', '🎤': 'microfoon', '🎟️': 'lot', '🎆': 'vuurwerk', '🎶': 'dans', '🎲': 'dobbel',
+  '🍰': 'taart', '🔑': 'sleutel', '❤️': 'hart', '🏠': 'huis', '⏰': 'klok' };
+function pl(e) { const b = BEELD[e]; return b ? '<img class="pl" src="img/vak/' + b + '.webp" alt="" draggable="false">' : esc(e || ''); }
+const PION = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a4.200 4.200 0 0 0-2.800 7.300C8.400 9.700 8 10.300 8 11h2.200c-.2 3.200-1.300 5.200-3.400 6.800-.5.400-.8.900-.8 1.500V21a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-1.700c0-.6-.3-1.100-.8-1.500-2.100-1.600-3.200-3.600-3.400-6.800H16c0-.700-.4-1.300-1.200-1.700A4.200 4.200 0 0 0 12 2z" fill="currentColor"/></svg>';
 const VLAK = ['⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
 
 const opslag = LOKAAL ? sessionStorage : localStorage;   // vast id per apparaat, zodat je na opnieuw verbinden je plek terugkrijgt
@@ -669,7 +679,7 @@ function toonKaartVan(stapel, i, wie, sluitTekst, duur) {
   if (!k) return false;
   const beeld = k.video ? '<video src="' + esc(k.video) + '" autoplay muted loop playsinline></video>'
     : k.foto ? '<img src="' + esc(k.foto) + '" alt="" style="max-width:100%;max-height:50%;border-radius:12px" onerror="this.remove()">'
-    : '<div class="kanim a-' + esc(k.anim || 'stuiter') + '" aria-hidden="true">' + (k.ico || '🎉') + '</div>';
+    : '<div class="kanim a-' + esc(k.anim || 'stuiter') + '" aria-hidden="true">' + pl(k.ico || '🎉') + '</div>';
   const voorkant = () => {
     if (kaartNr !== nr) return;
     el.innerHTML = '<div class="kaartin ' + esc(stapel) + '"><div class="kstapel">' + esc(stapel) + ' voor ' + esc(wie || '') + '</div>'
@@ -724,13 +734,13 @@ function teken() {
   C.vakken.forEach((v, i) => {
     const [r, c] = plek(i), o = V.owner[i], l = V.level[i] || 0, eig = o != null ? V.players.find(p => p.id === o) : null;
     const hier = V.players.filter(p => p.pos === i && !p.bankrupt);
-    const toks = hier.map(p => '<span class="tok" data-p="' + p.k + '" style="background:' + KLEUREN[p.k] + '">' + PIONNEN[p.k] + '</span>').join('');
+    const toks = hier.map(p => '<span class="tok" data-p="' + p.k + '" style="color:' + KLEUREN[p.k] + '">' + PION + '</span>').join('');
     const zeg = v.naam + (v.prijs ? (eig ? ', van ' + eig.name + (l ? ', ' + l + ' ' + C.upgradeNaam + (l > 1 ? 's' : '') : '') : ', te koop voor ' + geld(v.prijs)) : '')
       + (hier.length ? '. Hier staat: ' + hier.map(p => p.name).join(', ') : '');
     const html = '<div class="vak t-' + v.type + (i % (N / 4) === 0 ? ' hoek' : '') + (o != null ? ' bezit' : '') + (cur && cur.pos === i && spelend ? ' hier' : '') + '"'
       + ' data-i="' + i + '" role="button" tabindex="0" aria-label="' + esc(zeg) + '" style="grid-row:' + r + ';grid-column:' + c + ';' + (v.groep ? '--g:' + C.groepen[v.groep].kleur + ';' : '') + (o != null ? '--o:' + kleurVan(o) : '') + '">'
       + (v.groep ? '<div class="strip"></div>' : '') + (l ? '<div class="lvl" style="--n:' + l + '">' + '●'.repeat(l) + '</div>' : '')
-      + '<div class="ico">' + v.ico + '</div><div class="nm' + (Math.max(...kortNaam(v).split(/[ -]/).map(w => w.length)) > 11 ? ' lang' : '') + '">' + esc(kortNaam(v)) + '</div>' + (v.prijs ? '<div class="pr">' + geld(v.prijs) + '</div>' : '')
+      + '<div class="ico">' + pl(v.ico) + '</div><div class="nm' + (Math.max(...kortNaam(v).split(/[ -]/).map(w => w.length)) > 11 ? ' lang' : '') + '">' + esc(kortNaam(v)) + '</div>' + (v.prijs ? '<div class="pr">' + geld(v.prijs) + '</div>' : '')
       + '<div class="toks">' + toks + '</div></div>';
     if (getoond[i] !== html) {
       const oud = cellen.children[i], focus = document.activeElement === oud;
@@ -756,7 +766,7 @@ function teken() {
     const extra = p.bankrupt ? 'failliet, kijkt mee' : !p.on ? 'verbinding kwijt' : (p.skip ? 'afwasdienst: slaat een beurt over' : bezit + (bezit === 1 ? ' plek' : ' plekken')) + (p.door ? ' · ' + p.door + ' keer opnieuw begonnen' : '');
     const aan = n === V.turn && spelend;
     return '<div class="sp' + (aan ? ' aan' : '') + (p.bankrupt || !p.on ? ' weg' : '') + '"' + (aan ? ' aria-current="true"' : '') + '>'
-      + '<div class="tk" style="background:' + KLEUREN[p.k] + '" aria-hidden="true">' + PIONNEN[p.k] + '</div>'
+      + '<div class="tk" style="color:' + KLEUREN[p.k] + '" aria-hidden="true">' + PION + '</div>'
       + '<div class="n">' + esc(p.name) + (p.id === me ? ' (jij)' : '') + (aan ? ' · aan de beurt' : '') + '<small>' + extra + '</small></div>'
       + '<div class="c' + (p.cash < 0 ? ' neg' : '') + '">' + geld(p.cash) + '</div></div>';
   }).join('') || '<div class="klein">Nog geen spelers.</div>';
@@ -773,19 +783,19 @@ function teken() {
   kasGetoond = kasNu;
   // actiebalk: wie is er aan de beurt en wat moet JIJ nu doen
   const mijnPlekken = ik ? Object.values(V.owner).filter(o => o === me).length : 0;
-  const BEZITKNOP = ik && !ik.bankrupt ? '<button class="sec" data-bezit>🏠 Mijn bezit (' + mijnPlekken + ')</button>' : '';
+  const BEZITKNOP = ik && !ik.bankrupt ? '<button class="sec" data-bezit>Mijn bezit (' + mijnPlekken + ')</button>' : '';
   const afkoop = instelling('afkoop', 50);
-  const AFKOOPKNOP = ik && 'ronde' in V && ik.skip > 0 && !ik.bankrupt && ik.cash >= afkoop ? '<button class="sec" data-act="afkoop">🧽 Afwas afkopen (' + geld(afkoop) + ' in de cadeaupot)</button>' : '';
+  const AFKOOPKNOP = ik && 'ronde' in V && ik.skip > 0 && !ik.bankrupt && ik.cash >= afkoop ? '<button class="sec" data-act="afkoop">Afwas afkopen (' + geld(afkoop) + ' in de cadeaupot)</button>' : '';
   const extraKnoppen = ruil => '<div class="rij">' + BEZITKNOP + (ruil ? RUILKNOP : '') + '</div>' + AFKOOPKNOP;
   let h = '';
   if (V.phase === 'end') {
-    h = '<img class="sfeerbeeld" src="img/winnaar.jpg" alt="" style="display:block;width:100%;max-height:26vh;object-fit:cover;border-radius:12px" onerror="this.remove()">'
-      + '<div class="beurt winst">🏆 <b>' + esc(V.winner) + '</b> wint het spel!</div>'
+    h = '<img class="sfeerbeeld" src="img/vak/trofee.webp" alt="" onerror="this.remove()">'
+      + '<div class="beurt winst"><b>' + esc(V.winner) + '</b> wint het spel!</div>'
       + (Array.isArray(V.eind) && V.eind.length ? '<div class="hint" style="text-align:left"><b>Eindstand</b> (geld + plekken + ' + esc(C.upgradeNaam) + 's)'
         + V.eind.map((r, n) => '<div>' + (n + 1) + '. ' + esc(r.name) + (r.id === me ? ' (jij)' : '') + ' · ' + (r.uit ? 'failliet' : geld(r.w)) + '</div>').join('') + '</div>' : '')
       + (isHost ? '<button data-act="opnieuw">Nog een keer spelen</button>' : '<div class="hint">De spelleider kan een nieuw spel starten.</div>');
   } else if (!ik) {
-    h = '<div class="beurt">👀 <b>Je kijkt mee.</b></div><div class="hint">Je speelt in dit spel niet mee. ' + esc(cur.name) + ' is aan de beurt.</div>';
+    h = '<div class="beurt"><b>Je kijkt mee.</b></div><div class="hint">Je speelt in dit spel niet mee. ' + esc(cur.name) + ' is aan de beurt.</div>';
   } else if (ik.bankrupt) {
     h = '<div class="beurt">Je bent <b>failliet</b> en kijkt verder mee.</div><div class="hint">' + esc(cur.name) + ' is aan de beurt. Bij een volgend spel doe je gewoon weer mee.</div>';
     if (isHost) h += '<button class="sec" data-act="force">Beurt van ' + esc(cur.name) + ' overslaan</button>';
@@ -800,12 +810,12 @@ function teken() {
   } else if (V.stage === 'roll') {
     h = '<div class="beurt"><b>Jij bent aan de beurt!</b></div>'
       + (V.doubles > 0 ? '<div class="hint">Je gooide dubbel: je mag nog een keer.</div>' : '')
-      + '<button data-act="roll">🎲 Gooi' + (schudAan ? ' (of schud je telefoon)' : ' de dobbelstenen') + '</button>' + extraKnoppen(true);
+      + '<button data-act="roll">Gooi' + (schudAan ? ' (of schud je telefoon)' : ' de dobbelstenen') + '</button>' + extraKnoppen(true);
   } else if (V.stage === 'veiling') {
     h = '<div class="beurt">De veiling loopt…</div><div class="hint">Daarna gaat jouw beurt verder.</div>';
   } else if (V.stage === 'buy') {
     const v = C.vakken[ik.pos];
-    h = '<div class="beurt">Je staat op ' + v.ico + ' <b>' + esc(v.naam) + '</b>. Die is nog vrij.</div>'
+    h = '<div class="beurt">Je staat op ' + pl(v.ico) + ' <b>' + esc(v.naam) + '</b>. Die is nog vrij.</div>'
       + '<button data-act="buy">Koop voor ' + geld(v.prijs) + '</button><button class="sec" data-act="pass">Niet kopen (dan wordt hij geveild)</button>'
       + '<div class="hint">Je hebt ' + geld(ik.cash) + '. Na het kopen houd je ' + geld(ik.cash - v.prijs) + ' over.</div>';
   } else if (ik.cash < 0) {
@@ -834,7 +844,7 @@ function teken() {
     else kn = '<div>Hoeveel bied je erbovenop?</div><div class="rij">' + [10, 50, 100].map(n => '<button data-act="bod" data-n="' + n + '" ' + (au.bid + n > ik.cash ? 'disabled' : '') + ' aria-label="Bied ' + esc(geld(au.bid + n)) + '">+' + n + '</button>').join('') + '</div>'
       + '<button class="sec" data-act="veilpas">Ik pas</button>';
     const wachten = V.players.filter(p => !p.bankrupt && !au.uit.includes(p.id) && p.id !== au.leader).map(p => p.name);
-    vv.innerHTML = '<div class="venster"><img class="sfeerbeeld" src="img/veiling.jpg" alt="" style="display:block;width:100%;max-height:22vh;object-fit:cover" onerror="this.remove()"><div class="kop" style="' + (v.groep ? 'background:' + C.groepen[v.groep].kleur : '') + '">🔨 Veiling: ' + v.ico + ' ' + esc(v.naam) + '</div><div class="in">'
+    vv.innerHTML = '<div class="venster"><img class="sfeerbeeld" src="img/vak/hamer.webp" alt="" onerror="this.remove()"><div class="kop" style="' + (v.groep ? 'background:' + C.groepen[v.groep].kleur : '') + '">Veiling: ' + pl(v.ico) + ' ' + esc(v.naam) + '</div><div class="in">'
       + '<div>Normale prijs: ' + geld(v.prijs) + (ik ? ' · jij hebt ' + geld(ik.cash) : '') + '</div>'
       + '<div class="bod" role="status"><b>' + (au.bid ? geld(au.bid) : 'Nog geen bod') + '</b>' + (leider ? ' door ' + esc(leider.name) + (leider.id === me ? ' (jij)' : '') : '') + '</div>'
       + kn
@@ -849,7 +859,7 @@ function teken() {
   const tr = V.trade, rv = $('#ruilVraag');
   if (tr && tr.to === me && spelend) {
     const van = (V.players.find(p => p.id === tr.from) || {}).name || '?';
-    rv.innerHTML = '<div class="venster"><div class="kop">🤝 Ruilvoorstel van ' + esc(van) + '</div><div class="in">'
+    rv.innerHTML = '<div class="venster"><div class="kop">Ruilvoorstel van ' + esc(van) + '</div><div class="in">'
       + '<div><b>Jij krijgt:</b> ' + esc(ruilTekst(tr.give, tr.mg)) + '</div><div><b>Jij geeft:</b> ' + esc(ruilTekst(tr.get, tr.mv)) + '</div>'
       + '<button data-act="ruilja">Akkoord, ruilen</button><button class="sec" data-act="ruilnee">Nee, bedankt</button></div></div>';
     venster(rv, true);
@@ -878,7 +888,7 @@ function tekenVakRegel(ik, cur) {
   let rest = '';
   if (v.prijs) rest = o == null ? ' · ' + geld(v.prijs) + ' · vrij' : ' · van ' + (o === me ? 'jou' : eig ? eig.name : '?') + ' · huur ' + geld(huur(V, i));
   else if (v.type === 'belasting' && v.bedrag) rest = ' · betaal ' + geld(v.bedrag);
-  el.innerHTML = '<span>' + esc(kop) + ':</span> <b>' + esc(v.ico + ' ' + v.naam) + '</b>' + esc(rest);
+  el.innerHTML = '<span>' + esc(kop) + ':</span> <b>' + pl(v.ico) + ' ' + esc(v.naam) + '</b>' + esc(rest);
   el.dataset.vak = i; el.classList.remove('hidden');
   el.setAttribute('aria-label', kop + ': ' + v.naam + rest + '. Tik voor details.');
 }
@@ -917,7 +927,7 @@ function veilTik() {
   veilHostBij();
   if (!veil.sig || !V || !V.auction || V.phase !== 'play') return;
   const over = Math.max(0, Math.ceil((veil.eind - Date.now()) / 1000)), el = $('#veilTel');
-  const tekst = over > 0 ? '⏱ Nog ' + over + (over === 1 ? ' tel' : ' tellen') + (V.auction.leader ? ', dan is hij verkocht.' : ' om te bieden.') : 'De veiling wordt afgerond…';
+  const tekst = over > 0 ? 'Nog ' + over + (over === 1 ? ' tel' : ' tellen') + (V.auction.leader ? ', dan is hij verkocht.' : ' om te bieden.') : 'De veiling wordt afgerond…';
   if (el && el.textContent !== tekst) { el.textContent = tekst; el.classList.toggle('haast', over > 0 && over <= 5); }
   if (isHost && over === 0 && S && S.auction && veilSig(S.auction) === veil.sig && !bezigMetRol) { veil = { sig: '', eind: 0 }; doe({ t: 'force' }); }
 }
@@ -1023,7 +1033,7 @@ function geluid(soort) {
 }
 const tril = p => { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) {} };
 function tekenGeluidKnop() {
-  document.querySelectorAll('[data-geluid]').forEach(b => { b.textContent = geluidAan ? '🔊 Geluid aan' : '🔇 Geluid uit'; b.setAttribute('aria-pressed', geluidAan); });
+  document.querySelectorAll('[data-geluid]').forEach(b => { b.textContent = geluidAan ? 'Geluid aan' : 'Geluid uit'; b.setAttribute('aria-pressed', geluidAan); });
 }
 tekenGeluidKnop();
 
@@ -1039,7 +1049,7 @@ function werkLogBij(nieuw) {
   if (heleLog.length > 2000) { const weg = heleLog.length - 2000; heleLog.splice(0, weg); logGemeld = Math.max(0, logGemeld - weg); }
 }
 function tekenLog() {
-  $('#logIn').innerHTML = '<div class="kop">📜 Logboek</div><div class="in">'
+  $('#logIn').innerHTML = '<div class="kop">Logboek</div><div class="in">'
     + (heleLog.length ? '<div class="hint">Het nieuwste staat bovenaan.</div><div class="loglijst" tabindex="0">' + heleLog.slice().reverse().map(t => '<div>' + esc(t) + '</div>').join('') + '</div>'
       : '<div>Er is nog niets gebeurd. Zodra het spel loopt, lees je hier alles terug.</div>')
     + '<button class="sec" data-dicht="logModal">Sluiten</button></div>';
@@ -1086,7 +1096,7 @@ function meldNieuws(ik, cur, mijnBeurt, fxLijst) {
   else if ((fxLijst && fxLijst.some(e => (e.r === 'pot' && e.d > 0) || e.r === 'veiling')) || nieuweRegels.some(t => /wint de cadeaupot|wint de veiling/.test(t))) confetti(28);
   if (!ik) return;
   const overMij = nieuweRegels.filter(t => t.includes(ik.name));
-  if (nu.phase === 'end' && was.phase !== 'end') { toast('🏆 ' + V.winner + ' wint het spel!', '', 'plus win'); geluid('win'); tril([100, 60, 100, 60, 250]); return; }
+  if (nu.phase === 'end' && was.phase !== 'end') { toast('' + V.winner + ' wint het spel!', '', 'plus win'); geluid('win'); tril([100, 60, 100, 60, 250]); return; }
   if (nu.phase !== 'play') return;
   const d = nu.cash - was.cash, mijnFx = fxLijst ? fxLijst.filter(e => e.pid === me) : [];
   const klopt = mijnFx.length > 0 && mijnFx.reduce((t, e) => t + e.d, 0) === d;
@@ -1098,32 +1108,32 @@ function meldNieuws(ik, cur, mijnBeurt, fxLijst) {
     geluid(d > 0 ? 'plus' : 'min'); if (d < 0) tril(140);
   }
   if (opnieuw) toast('Nieuwe start', doorstart || 'Je begint opnieuw met ' + geld(nu.cash) + '.');
-  if (nu.skip > was.skip) { toast('🧽 Afwasdienst!', 'Je slaat je volgende beurt over.', 'min'); tril([80, 50, 80]); }
+  if (nu.skip > was.skip) { toast('Afwasdienst!', 'Je slaat je volgende beurt over.', 'min'); tril([80, 50, 80]); }
   if (nu.failliet && !was.failliet) toast('Je bent failliet', 'Je kijkt verder mee met de anderen.', 'min');
   if (was.trade && !nu.trade && was.trade.startsWith(me + '>')) {
     const r = nieuweRegels.filter(t => /^Ruil!|wijst de ruil af|kan niet meer doorgaan/.test(t)).pop();
-    if (r) toast(r.startsWith('Ruil!') ? '🤝 Ruil gelukt' : 'Ruil gaat niet door', r, r.startsWith('Ruil!') ? 'plus' : '');
+    if (r) toast(r.startsWith('Ruil!') ? 'Ruil gelukt' : 'Ruil gaat niet door', r, r.startsWith('Ruil!') ? 'plus' : '');
   }
   if (nu.weg !== was.weg && !(nu.failliet && !was.failliet)) {
     const r = nieuweRegels.filter(t => t.includes('is failliet')).pop(); if (r) toast(r);
   }
   if (nu.beurt && (!was.beurt || was.turn !== nu.turn || was.rol !== nu.rol)) {
     const weer = V.doubles > 0;
-    toast(weer ? '🎲 Dubbel! Gooi nog een keer' : '🎲 Jij bent aan de beurt!');
+    toast(weer ? 'Dubbel! Gooi nog een keer' : 'Jij bent aan de beurt!');
     fx($('#actie [data-act="roll"]'), 'fx-stuiter', 900);
     geluid('beurt'); if (!weer) tril([90, 60, 90]);
   }
 }
 
-const RUILKNOP = '<button class="sec" id="bRuil">🤝 Ruilen</button>';
+const RUILKNOP = '<button class="sec" id="bRuil">Ruilen</button>';
 function tekenRuil(met) {
   const anderen = V.players.filter(p => p.id !== me && !p.bankrupt);
   if (!anderen.length) return melding('Er is niemand om mee te ruilen.');
   met = anderen.some(p => p.id === met) ? met : anderen[0].id;
   const rij = (pid, soort) => C.vakken.map((v, i) => ruilbaar(V, i, pid)
-    ? `<label class="ri"><input type="checkbox" data-${soort}="${i}"><span class="stip" style="--g:${v.groep ? C.groepen[v.groep].kleur : '#999'}"></span>${v.ico} ${esc(v.naam)}</label>` : '').join('')
+    ? `<label class="ri"><input type="checkbox" data-${soort}="${i}"><span class="stip" style="--g:${v.groep ? C.groepen[v.groep].kleur : '#999'}"></span>${pl(v.ico)} ${esc(v.naam)}</label>` : '').join('')
     || '<div class="ri" style="opacity:.6">Geen plekken om te ruilen (plekken in een kleur met ' + esc(C.upgradeNaam) + 's kunnen niet geruild worden)</div>';
-  $('#ruilIn').innerHTML = `<div class="kop">🤝 Ruilen</div><div class="in">
+  $('#ruilIn').innerHTML = `<div class="kop">Ruilen</div><div class="in">
     <div class="hint">Kies wat je geeft en wat je terug wilt. De ander mag daarna ja of nee zeggen.</div>
     <label>Met wie?<select id="ruilMet">${anderen.map(p => `<option value="${esc(p.id)}" ${p.id === met ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
     <h4>Jij geeft</h4>${rij(me, 'geef')}
@@ -1157,8 +1167,8 @@ function tekenLobby(ik) {
   $('#lCode').textContent = code;
   $('#lAantal').textContent = 'Spelers (' + V.players.length + ' van maximaal 6)';
   $('#lSpelers').innerHTML = V.players.map(p =>
-    '<li><span class="tok" style="background:' + KLEUREN[p.k] + ';width:30px;height:30px;font-size:1rem" aria-hidden="true">' + PIONNEN[p.k] + '</span> '
-    + esc(p.name) + (p.id === V.host ? ' 👑 (spelleider)' : '') + (p.id === me ? ' (jij)' : '') + (p.on ? '' : ' · verbinding kwijt') + '</li>').join('');
+    '<li><span class="tok" style="color:' + KLEUREN[p.k] + ';width:30px;height:30px" aria-hidden="true">' + PION + '</span> '
+    + esc(p.name) + (p.id === V.host ? ' (spelleider)' : '') + (p.id === me ? ' (jij)' : '') + (p.on ? '' : ' · verbinding kwijt') + '</li>').join('');
   let inst = '';
   if ('maxRondes' in V && 'ronde' in V) {
     const m = V.maxRondes, uitleg = m > 0 ? 'Na ' + m + ' rondes wint wie het meeste waard is.' : 'We spelen door tot er nog één speler over is.';
@@ -1211,7 +1221,7 @@ function tekenVak() {
     }
   }
   if (v.prijs && o === me && !kn) kn = '<div class="hint">' + (cur.id === me && V.phase === 'play' ? 'Rond eerst af wat er nu speelt; daarna kun je hier ophangen en verkopen.' : 'Ophangen en verkopen kan alleen in je eigen beurt.') + '</div>';
-  $('#vakIn').innerHTML = `<div class="kop" style="${v.groep ? 'background:' + C.groepen[v.groep].kleur : ''}">${v.ico} ${esc(v.naam)}</div>
+  $('#vakIn').innerHTML = `<div class="kop" style="${v.groep ? 'background:' + C.groepen[v.groep].kleur : ''}">${pl(v.ico)} ${esc(v.naam)}</div>
     <div class="in">${r}${kn}<button class="sec" data-sluit>Sluiten</button></div>`;
   venster($('#vakModal'), true);
 }
@@ -1237,14 +1247,14 @@ function tekenBezit() {
       else kn += '<span class="hint">Verkoop eerst de ' + esc(C.upgradeNaam) + 's in deze kleur.</span>';
     }
     return '<div class="bezitrij"><span class="stip" style="background:' + (g ? g.kleur : '#999') + '" aria-hidden="true"></span>'
-      + '<div><b>' + v.ico + ' ' + esc(v.naam) + '</b>' + (l ? ' <span aria-hidden="true">' + '●'.repeat(l) + '</span>' : '') + '<small>' + info + '</small></div>'
+      + '<div><b>' + pl(v.ico) + ' ' + esc(v.naam) + '</b>' + (l ? ' <span aria-hidden="true">' + '●'.repeat(l) + '</span>' : '') + '<small>' + info + '</small></div>'
       + '<button class="sec info" data-vak="' + i + '" aria-label="Details van ' + esc(v.naam) + '">ⓘ</button>'
       + (kn ? '<div class="knoppen">' + kn + '</div>' : '') + '</div>';
   }).join('');
   const uitleg = !mijn.length ? '' : mag ? (ik.cash < 0 ? 'Je staat ' + geld(-ik.cash) + ' rood. Verkopen levert de helft van de prijs op.' : slingerUitleg() + ' Dan gaat de huur flink omhoog.')
     : cur.id === me && V.phase === 'play' ? 'Rond eerst af wat er nu speelt; daarna kun je hier ophangen en verkopen.' : 'Ophangen en verkopen kan alleen in je eigen beurt.';
   const scroll = $('#bezitIn').scrollTop;
-  $('#bezitIn').innerHTML = '<div class="kop">🏠 Mijn bezit</div><div class="in">'
+  $('#bezitIn').innerHTML = '<div class="kop">Mijn bezit</div><div class="in">'
     + '<div>Geld: <b' + (ik.cash < 0 ? ' style="color:#e63946"' : '') + '>' + geld(ik.cash) + '</b>' + (mijn.length ? ' · bij verkoop van alles: +' + geld(waarde) : '') + '</div>'
     + (mijn.length ? rijen : '<div>Je hebt nog geen plekken. Kom je op een vrije plek, dan mag je hem kopen.</div>')
     + (uitleg ? '<div class="hint">' + uitleg + '</div>' : '')
@@ -1261,22 +1271,22 @@ function tekenRegels() {
   const nieuw = typeof huurKeer === 'function', rondes = V && 'ronde' in V ? V.maxRondes : nieuw ? instelling('maxRondes', 12) : 0;
   const up = esc(C.upgradeNaam), start = C.vakken[0], pot = C.vakken.find(v => v.type === 'pot'), afwas = C.vakken[C.afwasVak] || {}, corvee = C.vakken.find(v => v.type === 'naarafwas');
   const stukken = [
-    ['🎯 Doel', rondes > 0 ? 'Koop plekken en vang huur. We spelen ' + rondes + ' rondes. Een ronde is voorbij als iedereen aan de beurt is geweest. Daarna wint wie het meeste waard is: je geld plus wat je plekken en ' + up + 's gekost hebben.' : 'Koop plekken, vang huur en blijf als laatste over. Wie niet meer kan betalen, ligt eruit.'],
-    ['🎲 Je beurt', 'Gooi de dobbelstenen (tik op de knop of schud je telefoon). Je pion loopt vanzelf. Gooi je dubbel, dan mag je nog een keer. Drie keer dubbel achter elkaar? Dan ga je naar de afwas. Tik op "Beurt klaar" als je niets meer wilt doen.'],
-    ['🚀 ' + esc(start.naam), 'Elke keer dat je langs ' + esc(start.naam) + ' komt, krijg je ' + geld(C.salaris) + '. Iedereen begint met ' + geld(C.startGeld) + '.' + (nieuw && instelling('steun', 100) > 0 ? ' Wie op dat moment het minst waard is, krijgt ' + geld(instelling('steun', 100)) + ' extra.' : '')],
-    ['🏠 Kopen', 'Kom je op een plek die nog van niemand is, dan mag je hem kopen. Koop je niet (of heb je te weinig geld), dan wordt de plek geveild.'],
-    ['🔨 Veiling', 'Iedereen mag bieden, in stappen van 10, 50 of 100. Wie niet meer wil, tikt op "Ik pas". De hoogste bieder krijgt de plek. Biedt niemand, dan blijft de plek vrij. Gebeurt er ' + veilDuur() + ' tellen niets, dan is de veiling voorbij.'],
-    ['💶 Huur', 'Kom je op een plek van iemand anders, dan betaal je huur. Dat gaat vanzelf. Heeft iemand alle plekken van één kleur, dan is de huur daar dubbel.' + (!nieuw ? '' : rondes > 0 ? (instelling('finaleHuur', 2) > 1 ? ' In de laatste ronde telt alle huur ' + instelling('finaleHuur', 2) + ' keer: dan kan er nog van alles gebeuren.' : '') : (instelling('duurderPer', 10) > 0 ? ' Het feest wordt steeds duurder: elke ' + instelling('duurderPer', 10) + ' rondes komt er een keer de gewone huur bij.' : ''))],
-    ['🎀 ' + up.charAt(0).toUpperCase() + up.slice(1) + 's', slingerUitleg() + ' Dat doe je in je eigen beurt, hoogstens 4 per plek. De huur wordt dan ' + (C.upgradeFactor || []).join(', ') + ' keer zo hoog bij 1, 2, 3 en 4 ' + up + 's. Ophangen doe je via "Mijn bezit" of door op het vak te tikken.'],
-    ['🚲 Voertuigen', 'De grijze vakken zijn voertuigen. Hoe meer voertuigen je hebt, hoe hoger de huur: ' + (C.specialHuur || []).map(geld).join(', ') + ' bij 1, 2, 3 en 4 voertuigen.'],
-    ['💝 Cadeaupot', 'Boetes en bijdragen gaan in de cadeaupot. Wie op ' + esc(pot ? pot.naam : 'het feestvak') + ' komt, wint alles wat erin zit.'],
-    ['🧽 Afwasdienst', 'Kom je op ' + esc(corvee ? corvee.naam : 'het corvee-vak') + ' of trek je een afwaskaart, dan ga je naar ' + esc(afwas.naam || 'de afwas') + ' en sla je één beurt over.' + (nieuw ? ' Je kunt de afwas afkopen voor ' + geld(instelling('afkoop', 50)) + ' in de cadeaupot.' : '') + ' Kom je daar gewoon langs, dan is er niets aan de hand.'],
-    ['📸 Kaarten', 'Op een kaartvak trek je een kaart. Daar staat op wat er gebeurt: geld krijgen, betalen of verplaatsen. De kaarten komen van een geschudde stapel: elke kaart komt één keer voorbij voordat er opnieuw geschud wordt.'],
-    ['🤝 Ruilen', 'In je eigen beurt kun je een andere speler een ruil voorstellen: plekken en geld. De ander zegt ja of nee. Plekken in een kleur waar ' + up + 's hangen kun je niet ruilen.'],
-    ['📉 Rood staan', 'Sta je onder nul, dan moet je eerst ' + up + 's of plekken verkopen (je krijgt de helft van de prijs terug) of ruilen. Lukt dat niet, dan ben je failliet: ' + (nieuw ? 'je plekken gaan naar de speler aan wie je moest betalen (of komen weer vrij). ' + (rondes > 0 ? 'Je ligt er niet uit: je begint opnieuw met ' + geld(instelling('doorstart', 300)) + '.' : 'Je kijkt daarna verder mee.') : 'je plekken komen weer vrij en je kijkt verder mee.')],
-    ['👑 Spelleider', 'De spelleider nodigt de spelers uit en start het spel. Is iemand even weg, dan kan de spelleider een beurt overslaan.' + (nieuw ? ' Wie zijn verbinding kwijt is, wordt vanzelf overgeslagen.' : '') + (nieuw ? ' De spelleider kiest ook hoeveel rondes er gespeeld worden en kan het spel eerder stoppen; dan wint wie op dat moment het meeste waard is.' : '')]
+    ['Doel', rondes > 0 ? 'Koop plekken en vang huur. We spelen ' + rondes + ' rondes. Een ronde is voorbij als iedereen aan de beurt is geweest. Daarna wint wie het meeste waard is: je geld plus wat je plekken en ' + up + 's gekost hebben.' : 'Koop plekken, vang huur en blijf als laatste over. Wie niet meer kan betalen, ligt eruit.'],
+    ['Je beurt', 'Gooi de dobbelstenen (tik op de knop of schud je telefoon). Je pion loopt vanzelf. Gooi je dubbel, dan mag je nog een keer. Drie keer dubbel achter elkaar? Dan ga je naar de afwas. Tik op "Beurt klaar" als je niets meer wilt doen.'],
+    ['' + esc(start.naam), 'Elke keer dat je langs ' + esc(start.naam) + ' komt, krijg je ' + geld(C.salaris) + '. Iedereen begint met ' + geld(C.startGeld) + '.' + (nieuw && instelling('steun', 100) > 0 ? ' Wie op dat moment het minst waard is, krijgt ' + geld(instelling('steun', 100)) + ' extra.' : '')],
+    ['Kopen', 'Kom je op een plek die nog van niemand is, dan mag je hem kopen. Koop je niet (of heb je te weinig geld), dan wordt de plek geveild.'],
+    ['Veiling', 'Iedereen mag bieden, in stappen van 10, 50 of 100. Wie niet meer wil, tikt op "Ik pas". De hoogste bieder krijgt de plek. Biedt niemand, dan blijft de plek vrij. Gebeurt er ' + veilDuur() + ' tellen niets, dan is de veiling voorbij.'],
+    ['Huur', 'Kom je op een plek van iemand anders, dan betaal je huur. Dat gaat vanzelf. Heeft iemand alle plekken van één kleur, dan is de huur daar dubbel.' + (!nieuw ? '' : rondes > 0 ? (instelling('finaleHuur', 2) > 1 ? ' In de laatste ronde telt alle huur ' + instelling('finaleHuur', 2) + ' keer: dan kan er nog van alles gebeuren.' : '') : (instelling('duurderPer', 10) > 0 ? ' Het feest wordt steeds duurder: elke ' + instelling('duurderPer', 10) + ' rondes komt er een keer de gewone huur bij.' : ''))],
+    ['' + up.charAt(0).toUpperCase() + up.slice(1) + 's', slingerUitleg() + ' Dat doe je in je eigen beurt, hoogstens 4 per plek. De huur wordt dan ' + (C.upgradeFactor || []).join(', ') + ' keer zo hoog bij 1, 2, 3 en 4 ' + up + 's. Ophangen doe je via "Mijn bezit" of door op het vak te tikken.'],
+    ['Voertuigen', 'De grijze vakken zijn voertuigen. Hoe meer voertuigen je hebt, hoe hoger de huur: ' + (C.specialHuur || []).map(geld).join(', ') + ' bij 1, 2, 3 en 4 voertuigen.'],
+    ['Cadeaupot', 'Boetes en bijdragen gaan in de cadeaupot. Wie op ' + esc(pot ? pot.naam : 'het feestvak') + ' komt, wint alles wat erin zit.'],
+    ['Afwasdienst', 'Kom je op ' + esc(corvee ? corvee.naam : 'het corvee-vak') + ' of trek je een afwaskaart, dan ga je naar ' + esc(afwas.naam || 'de afwas') + ' en sla je één beurt over.' + (nieuw ? ' Je kunt de afwas afkopen voor ' + geld(instelling('afkoop', 50)) + ' in de cadeaupot.' : '') + ' Kom je daar gewoon langs, dan is er niets aan de hand.'],
+    ['Kaarten', 'Op een kaartvak trek je een kaart. Daar staat op wat er gebeurt: geld krijgen, betalen of verplaatsen. De kaarten komen van een geschudde stapel: elke kaart komt één keer voorbij voordat er opnieuw geschud wordt.'],
+    ['Ruilen', 'In je eigen beurt kun je een andere speler een ruil voorstellen: plekken en geld. De ander zegt ja of nee. Plekken in een kleur waar ' + up + 's hangen kun je niet ruilen.'],
+    ['Rood staan', 'Sta je onder nul, dan moet je eerst ' + up + 's of plekken verkopen (je krijgt de helft van de prijs terug) of ruilen. Lukt dat niet, dan ben je failliet: ' + (nieuw ? 'je plekken gaan naar de speler aan wie je moest betalen (of komen weer vrij). ' + (rondes > 0 ? 'Je ligt er niet uit: je begint opnieuw met ' + geld(instelling('doorstart', 300)) + '.' : 'Je kijkt daarna verder mee.') : 'je plekken komen weer vrij en je kijkt verder mee.')],
+    ['Spelleider', 'De spelleider nodigt de spelers uit en start het spel. Is iemand even weg, dan kan de spelleider een beurt overslaan.' + (nieuw ? ' Wie zijn verbinding kwijt is, wordt vanzelf overgeslagen.' : '') + (nieuw ? ' De spelleider kiest ook hoeveel rondes er gespeeld worden en kan het spel eerder stoppen; dan wint wie op dat moment het meeste waard is.' : '')]
   ];
-  $('#regelsIn').innerHTML = '<div class="kop">📖 Spelregels</div><div class="in regels">'
+  $('#regelsIn').innerHTML = '<div class="kop">Spelregels</div><div class="in regels">'
     + stukken.map(([k, t]) => '<h4>' + k + '</h4><p>' + t + '</p>').join('')
     + '<button class="sec" data-dicht="regelsModal">Sluiten</button></div>';
   venster($('#regelsModal'), true);
@@ -1322,7 +1332,7 @@ function schudden(vraag) {
 function schudHerkend() {
   if (schudTest) {      // de proef van "Schudden testen": laat alleen zien dat het werkt, er wordt niet gegooid
     schudTest = 0; clearTimeout(schudTestT);
-    toast('📳 Schud herkend!', 'Zo gooi je straks de dobbelstenen.', 'plus'); tril([80, 50, 80]); geluid('plus');
+    toast('Schud herkend!', 'Zo gooi je straks de dobbelstenen.', 'plus'); tril([80, 50, 80]); geluid('plus');
     return;
   }
   const cur = V && V.players[V.turn];
@@ -1333,7 +1343,7 @@ function schudProef() {
   schudden(true);
   const begin = Date.now();
   schudTest = begin; clearTimeout(schudTestT);
-  toast('📳 Schud nu je telefoon', 'Je hebt tien tellen.');
+  toast('Schud nu je telefoon', 'Je hebt tien tellen.');
   schudTestT = setTimeout(() => {
     if (!schudTest) return;
     schudTest = 0;
@@ -1486,7 +1496,7 @@ document.addEventListener('click', async e => {
   if (e.target.closest('#bNaar1')) return nodigStap(1);
   if (!e.target.closest('.nodig')) return;
   nodigStap(1); $('#bNaar2').disabled = true;
-  $('#qr').innerHTML = '<div style="padding:1.5rem 0;text-align:center">⏳ De code wordt gemaakt…<br><small>Vraagt je telefoon of de camera gebruikt mag worden? Kies dan Toestaan: die is zo nodig om het antwoord te scannen.</small></div>';
+  $('#qr').innerHTML = '<div style="padding:1.5rem 0;text-align:center">De code wordt gemaakt…<br><small>Vraagt je telefoon of de camera gebruikt mag worden? Kies dan Toestaan: die is zo nodig om het antwoord te scannen.</small></div>';
   $('#antwIn').value = '';
   venster($('#nodigModal'), true);
   // zodra een antwoord is aangenomen (gescand, geplakt of via de link) springt het venster naar stap 3
@@ -1526,7 +1536,7 @@ function pasToe(cfg) {
 }
 titels();
 // sfeerbeeld achter beginscherm en middenvak; ontbreekt het plaatje, dan blijft de gewone achtergrond
-{ const im = new Image(); im.onload = () => document.documentElement.style.setProperty('--sfeer', 'url(img/titel.jpg)'); im.src = 'img/titel.jpg'; }
+
 $('#naam').value = localStorage.jubNaam || '';
 if (LOKAAL) { $('#kJoin').classList.remove('hidden'); $('#code').classList.remove('hidden'); $('#lblJoin').textContent = 'Testcode'; $('#code').value = (QS.get('spel') || '').toUpperCase(); }
 if (UITN) { $('#kJoin').classList.remove('hidden'); $('#kNieuw').classList.add('hidden'); $('#joinStappen').classList.remove('hidden'); }

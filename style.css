@@ -522,3 +522,100 @@ a.knop:active{transform:translateY(2px);box-shadow:0 1px 0 #223a66}
 #draai p{margin:0;color:var(--zacht)}
 .draai-ico{font-size:2.8rem;line-height:1;animation:kantel 2.4s ease-in-out infinite}
 @keyframes kantel{0%,25%{transform:rotate(90deg)}60%,100%{transform:rotate(0)}}
+
+/* ==========================================================================
+   Stijl "bordspel" (v17): rustig donkerblauw bord, crème vakken, dunne lijniconen
+   met zachte pastelkleuren, vlakke kleurstroken, geen kleurverloop en geen glans.
+   Dit blok staat onderaan en gaat over de kermis-opmaak hierboven heen.
+   ========================================================================== */
+:root{
+  --nacht:#2b3a5c; --nacht-2:#243250; --paneel:#33466d; --paneel-2:#41588a; --lijn:#5b70a0;
+  --goud:#f0a34e; --goud-diep:#c97f2c;
+  --creme:#f5f1e6; --creme-2:#e7e1d0; --inkt:#263453; --inkt-zacht:#56617c;
+  --tekst:#f5f1e6; --zacht:#c3cde0;
+  --rood:#c8483f; --rood-licht:#ffa39a;
+  --slinger-1:#e8776a; --slinger-2:#ecc66e; --slinger-3:#99c0a5; --slinger-4:#91b5cd; --slinger-5:#f5f1e6;
+  --r-s:8px; --r-m:12px; --r-l:16px;
+  --schaduw:0 8px 24px #0f172a66; --schaduw-klein:0 1px 3px #0f172a40;
+  --font:"Segoe UI Variable Text","Segoe UI",Inter,system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;
+}
+body::before{background:var(--nacht);opacity:1}
+h1,#midden .tt{background:none!important;-webkit-text-fill-color:currentColor!important;color:#fff!important;text-transform:uppercase;letter-spacing:.04em;font-weight:800}
+/* plaatjes uit de eigen serie (img/vak): schalen mee met de letter eromheen */
+.pl{width:1.3em;height:1.3em;object-fit:contain;vertical-align:-.3em;flex:none;-webkit-user-drag:none;user-select:none}
+/* knoppen: vlak en rustig */
+button{background:var(--creme);color:var(--inkt);box-shadow:var(--schaduw-klein);border:1px solid #0000}
+button:active{transform:translateY(1px);box-shadow:none}
+button.sec{background:transparent;color:var(--tekst);border-color:var(--lijn);box-shadow:none}
+button.sec:active,button.rood:active,button.wa:active{box-shadow:none}
+button.rood{background:var(--rood);box-shadow:none}
+button.wa{box-shadow:none}
+.venster button{background:var(--nacht);color:#fff}
+.venster button.sec{background:#fff;color:var(--inkt);border-color:#c9cfdd}
+.venster button.rood{background:var(--rood);color:#fff}
+.venster button.wa{background:var(--groen);color:#06250f}
+#status .st-x,.venster #status .st-x{background:var(--creme-2);color:var(--inkt)}
+input:focus,select:focus{border-color:var(--creme);box-shadow:0 0 0 3px #f5f1e633}
+a{color:var(--creme)}
+.kaartje,#actie{background:var(--paneel);border:1px solid #ffffff1f;box-shadow:none}
+.code{color:#fff}
+/* bord */
+#bord{gap:.3cqw;background:var(--nacht)}
+.vak,.vak.hoek,.vak.t-kaart,.vak.t-special,.vak.t-belasting{--vk:var(--creme);background:var(--creme);border-radius:.5cqw;box-shadow:none}
+.vak .strip{height:1.7cqw;-webkit-mask:none;mask:none}
+.vak .ico{line-height:1;margin-top:.9cqw}
+.vak .strip~.ico{margin-top:2.2cqw}
+.vak .ico .pl{width:1.45em;height:1.45em;vertical-align:top}
+.vak.hoek .ico .pl{width:1.5em;height:1.5em}
+.vak .nm{font-family:var(--font);font-stretch:normal;font-weight:500;letter-spacing:0;color:var(--inkt)}
+.vak .pr{font-weight:500;color:var(--inkt)}
+.vak .lvl{color:var(--inkt);text-shadow:none}
+.vak.bezit{box-shadow:inset 0 0 0 .5cqw var(--o)}
+.vak.hier{outline-color:var(--goud)}
+/* pionnen: een pionfiguur in de kleur van de speler */
+.tok,.sp .tk{background:none!important;border:0!important;box-shadow:none;border-radius:0;filter:drop-shadow(0 0 .5px #fff) drop-shadow(0 0 .5px #fff) drop-shadow(0 1px 1.5px #0f172a99)}
+.tok svg,.sp .tk svg{width:100%;height:100%;display:block}
+.sp .tk{width:30px;height:30px}
+/* midden van het bord */
+#midden{background:var(--nacht);border:0;box-shadow:none;border-radius:.5cqw}
+#midden::before{opacity:1;-webkit-mask:conic-gradient(from -30deg at 50% 100%,#000 60deg,#0000 0) 0 0/var(--slinger-b) 100% round,linear-gradient(90deg,#000 0 22%,#0000 22% 78%,#000 78%);-webkit-mask-composite:source-in;mask:conic-gradient(from -30deg at 50% 100%,#000 60deg,#0000 0) 0 0/var(--slinger-b) 100% round,linear-gradient(90deg,#000 0 22%,#0000 22% 78%,#000 78%);mask-composite:intersect}
+#midden .ot{color:var(--tekst)}
+#dobbel{color:var(--creme);filter:drop-shadow(0 .4cqw .4cqw #0f172a80)}
+#pot{background:var(--creme);color:var(--inkt);box-shadow:none;border:.25cqw solid var(--inkt);font-weight:700}
+#log{background:var(--creme);color:var(--inkt);border-radius:1.2cqw;padding:1.4cqw 1.6cqw;-webkit-mask:none;mask:none;max-height:27cqw}
+#log div,#log div:nth-child(n+4){opacity:1;color:var(--inkt)}
+#log div:nth-child(n+4){color:var(--inkt-zacht)}
+#log div:first-child{color:var(--inkt);background:none;font-weight:700;padding:0}
+/* spelers en actiebalk */
+#actie:has([data-act=roll]){border-color:var(--creme);box-shadow:none}
+.sp{background:transparent;border:1px solid var(--lijn)}
+.sp.aan{background:var(--creme);color:var(--inkt);border-color:var(--creme);box-shadow:none}
+.sp.aan .n small{color:var(--inkt-zacht)}
+.sp .c{color:var(--goud)}
+.sp.aan .c{color:#c26a14}
+ul.spelers li{background:var(--nacht-2)}
+#vakregel{background:var(--creme)}
+/* vensters en kaarten */
+.overlay{background:#1b2540d9}
+.venster .kop{-webkit-mask:none;mask:none;padding:.85rem 1rem;background-image:linear-gradient(#ffffff59,#ffffff59)!important}
+.venster .kop:not([style*=background]){background-color:var(--creme-2)}
+.sfeerbeeld{display:block;width:auto!important;height:min(18vh,120px);margin:.6rem auto 0;object-fit:contain}
+#kaart::before{display:none}
+.kaartin,.kaartin.verrassing{background:var(--creme);border:0;box-shadow:var(--schaduw);border-radius:16px}
+.kaartin{--kband:#e8776a}
+.kaartin.verrassing{--kband:#91b5cd}
+.kaartin::before{inset:8px;border:1.5px solid #26345333;border-radius:10px}
+.kstapel{color:var(--inkt);box-shadow:none;font-weight:700}
+.kanim{filter:none;font-size:clamp(4rem,24vw,6.5rem)}
+.kanim .pl{width:1.25em;height:1.25em;vertical-align:top}
+.kaartin video,.kaartin img:not(.pl){border:0}
+.toast,#status{border-left-color:var(--goud);box-shadow:var(--schaduw)}
+ol.stappen li.nu{background:var(--nacht);color:#fff}
+.kaartje ol.stappen li.nu{background:var(--creme);color:var(--inkt)}
+.ri:has(input:checked){background:#eef2f8;border-color:var(--nacht)}
+.vak .ico .pl{width:1.3em;height:1.3em}
+.vak .nm{font-size:max(1.45cqw,9px);line-height:1.12;-webkit-hyphens:manual;hyphens:manual}
+.vak .nm.lang{font-size:max(1.2cqw,8px)}
+.vak .pr{font-size:max(1.4cqw,9px)}
+.kaartin .kanim .pl{max-width:none;max-height:none;border:0;box-shadow:none;border-radius:0}
+#log div:nth-child(n+6){display:none}

@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#14213d">
+<meta name="theme-color" content="#2b3a5c">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="img/icoon-192.png">
 <link rel="apple-touch-icon" href="img/icoon-192.png">
 <title>Het Jubileumspel</title>
-<link rel="stylesheet" href="style.css?v=16">
+<link rel="stylesheet" href="style.css?v=17">
 </head>
 <body>
 <div id="confetti" aria-hidden="true"></div>
@@ -36,13 +36,13 @@
     <label id="lblJoin">Je bent uitgenodigd voor een spel. Vul hierboven je naam in en tik op Meedoen.</label>
     <input id="code" class="hidden" maxlength="5" autocapitalize="characters" autocomplete="off" placeholder="CODE" style="text-transform:uppercase;letter-spacing:.3em;text-align:center;font-weight:800">
     <button id="bJoin">Meedoen</button>
-    <button id="bKijk" class="sec">📺 Alleen meekijken (bord op tv)</button>
+    <button id="bKijk" class="sec">Alleen meekijken (bord op tv)</button>
   </div>
   <div class="kaartje" id="kNieuw">
     <label>Begin een spel en nodig anderen uit</label>
     <button id="bNieuw">Nieuw spel maken</button>
   </div>
-  <div class="rij" id="kHulp" style="margin-bottom:1rem"><button class="sec" data-regels>📖 Spelregels</button><button class="sec" data-geluid aria-pressed="true">🔊 Geluid aan</button></div>
+  <div class="rij" id="kHulp" style="margin-bottom:1rem"><button class="sec" data-regels>Spelregels</button><button class="sec" data-geluid aria-pressed="true">Geluid aan</button></div>
   <div class="rij" id="kLinks" style="margin-bottom:1rem"><a class="knop" href="maker.html">Jubileumversie maken</a><a class="knop" href="insturen.html">Verhaal insturen</a></div>
   <div class="kaartje hidden" id="kAntw">
     <ol class="stappen" aria-label="Voortgang"><li class="klaar">Naam invullen</li><li class="nu">Jouw code laten scannen</li><li>Spelen</li></ol>
@@ -72,7 +72,7 @@
     <button id="bStart" data-act="start">Start het spel</button>
     <div class="klein" id="lWacht" role="status"></div>
   </div>
-  <div class="rij"><button class="sec" data-regels>📖 Spelregels</button><button class="sec" data-geluid aria-pressed="true">🔊 Geluid aan</button></div>
+  <div class="rij"><button class="sec" data-regels>Spelregels</button><button class="sec" data-geluid aria-pressed="true">Geluid aan</button></div>
 </section>
 
 <section id="game" class="hidden">
@@ -92,7 +92,7 @@
     <div id="actie" aria-live="polite"></div>
     <div id="spelers" style="display:grid;gap:6px"></div>
     <div class="klein">Tik op een vak voor details.</div>
-    <div class="klein" style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center"><button class="sec" data-tv="1">📺 Tv-stand</button><button class="sec" data-regels>📖 Spelregels</button><button class="sec" data-log>📜 Logboek</button><button class="sec" data-geluid aria-pressed="true">🔊 Geluid aan</button><button class="sec" id="bSchud">📳 Schudden aanzetten</button><button class="sec" id="bSchudTest">📳 Schudden testen</button><button class="sec nodig hidden">Speler (opnieuw) uitnodigen</button><button class="sec hidden" id="bStop" data-act="stop">🏁 Spel nu stoppen</button></div>
+    <div class="klein" style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center"><button class="sec" data-tv="1">Tv-stand</button><button class="sec" data-regels>Spelregels</button><button class="sec" data-log>Logboek</button><button class="sec" data-geluid aria-pressed="true">Geluid aan</button><button class="sec" id="bSchud">Schudden aanzetten</button><button class="sec" id="bSchudTest">Schudden testen</button><button class="sec nodig hidden">Speler (opnieuw) uitnodigen</button><button class="sec hidden" id="bStop" data-act="stop">Spel nu stoppen</button></div>
   </div>
 </section>
 
@@ -117,7 +117,7 @@
     </div>
     <div id="nStap2" class="hidden" style="display:grid;gap:.5rem">
       <div><b>Stap 2.</b> Op de telefoon van de speler staat nu een antwoord-code. Richt jouw camera daarop.</div>
-      <button id="bScan">📷 Scan de antwoord-code</button>
+      <button id="bScan">Scan de antwoord-code</button>
       <video id="cam" class="hidden" playsinline muted style="width:100%;border-radius:10px" aria-label="Camerabeeld"></video>
       <div class="hint">Lukt scannen niet, of kreeg je het antwoord als bericht? Tik op de link in dat bericht, of plak hem hier:</div>
       <input id="antwIn" placeholder="Plak het antwoord" aria-label="Plak hier het antwoord van de speler">
@@ -146,16 +146,16 @@ function laadFout() {
   if (document.getElementById('laadFout')) return;
   var d = document.createElement('div');
   d.id = 'laadFout'; d.setAttribute('role', 'alert');
-  d.style.cssText = 'position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:1.5rem;background:#14213d;color:#fdf6e8;text-align:center;font:1.1rem/1.4 system-ui,sans-serif';
+  d.style.cssText = 'position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:1.5rem;background:#2b3a5c;color:#fdf6e8;text-align:center;font:1.1rem/1.4 system-ui,sans-serif';
   d.innerHTML = '<div style="max-width:22rem;display:grid;gap:1rem"><div style="font-size:3rem" aria-hidden="true">📡</div><div><b>Het spel kon niet helemaal laden.</b><br>Controleer je internet en ververs de pagina.</div>'
-    + '<button onclick="location.reload()" style="font:inherit;font-weight:700;min-height:48px;border:0;border-radius:14px;padding:.7em 1.1em;background:#fca311;color:#14213d;cursor:pointer">Pagina verversen</button></div>';
+    + '<button onclick="location.reload()" style="font:inherit;font-weight:700;min-height:48px;border:0;border-radius:14px;padding:.7em 1.1em;background:#f0a34e;color:#2b3a5c;cursor:pointer">Pagina verversen</button></div>';
   document.body.appendChild(d);
 }
 </script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
-<script src="config.js?v=16" onerror="laadFout()"></script>
-<script src="regels.js?v=16" onerror="laadFout()"></script>
-<script src="game.js?v=16" onerror="laadFout()"></script>
+<script src="config.js?v=17" onerror="laadFout()"></script>
+<script src="regels.js?v=17" onerror="laadFout()"></script>
+<script src="game.js?v=17" onerror="laadFout()"></script>
 </body>
 </html>
