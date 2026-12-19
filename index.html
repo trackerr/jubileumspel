@@ -8,13 +8,21 @@
 <link rel="icon" href="img/icoon-192.png">
 <link rel="apple-touch-icon" href="img/icoon-192.png">
 <title>Het Jubileumspel</title>
-<link rel="stylesheet" href="style.css?v=15">
+<link rel="stylesheet" href="style.css?v=16">
 </head>
 <body>
 <div id="confetti" aria-hidden="true"></div>
-<div id="status" class="hidden" role="alert"></div>
+<div id="status" class="hidden" role="alert"><span class="st-tekst"></span><button type="button" class="st-x" aria-label="Melding sluiten">✕</button></div>
 <div id="toasts" role="status" aria-live="polite"></div>
-<div id="diag" class="hidden" style="position:fixed;left:0;right:0;bottom:0;z-index:60;background:#000c;color:#9ae6b4;font:11px/1.3 monospace;padding:4px 6px;text-align:center"></div>
+<!-- regel voor de maker: alleen zichtbaar met ?diag in het adres of na vijf keer tikken op het versienummer -->
+<div id="diag" class="hidden" aria-hidden="true"></div>
+<!-- liggend op een telefoon is het spel te krap: style.css toont deze hint bij een lage, liggende schermstand (niet in tv-stand) -->
+<div id="draai" role="dialog" aria-label="Draai je telefoon rechtop"><div>
+  <div class="draai-ico" aria-hidden="true">📱</div>
+  <b>Draai je telefoon rechtop</b>
+  <p>Dan past het spel veel beter op je scherm.</p>
+  <button id="bDraaiOk" class="sec">Toch zo doorgaan</button>
+</div></div>
 
 <section id="home" class="paneel">
   <h1 id="hTitel"></h1>
@@ -35,11 +43,12 @@
     <button id="bNieuw">Nieuw spel maken</button>
   </div>
   <div class="rij" id="kHulp" style="margin-bottom:1rem"><button class="sec" data-regels>📖 Spelregels</button><button class="sec" data-geluid aria-pressed="true">🔊 Geluid aan</button></div>
-  <div class="klein" id="kLinks"><a href="maker.html">Jubileumversie maken</a> · <a href="insturen.html">Verhaal insturen</a></div>
+  <div class="rij" id="kLinks" style="margin-bottom:1rem"><a class="knop" href="maker.html">Jubileumversie maken</a><a class="knop" href="insturen.html">Verhaal insturen</a></div>
   <div class="kaartje hidden" id="kAntw">
     <ol class="stappen" aria-label="Voortgang"><li class="klaar">Naam invullen</li><li class="nu">Jouw code laten scannen</li><li>Spelen</li></ol>
     <label class="uitleg"><b>Bijna klaar!</b> Houd je telefoon met deze code voor de camera van de spelleider. Zodra hij gescand is, begint het spel hier vanzelf. <b>Laat deze pagina open.</b></label>
     <div id="qrAntw"></div>
+    <div id="netHulpS" class="hidden"></div>
     <div class="hint">Zit je niet bij de spelleider aan tafel? Stuur je antwoord dan op:</div>
     <button class="wa" id="bAntwWa">Stuur antwoord via WhatsApp</button>
     <button class="sec" id="bAntwKopie">Kopieer antwoord</button>
@@ -79,10 +88,11 @@
   </div>
   <button id="tvUit" class="sec" data-tv="0" aria-label="Tv-stand uit">✕ Tv-stand uit</button>
   <div id="zij">
+    <button id="vakRegel" class="hidden" data-vak="0"></button>
     <div id="actie" aria-live="polite"></div>
     <div id="spelers" style="display:grid;gap:6px"></div>
     <div class="klein">Tik op een vak voor details.</div>
-    <div class="klein" style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center"><button class="sec" data-tv="1">📺 Tv-stand</button><button class="sec" data-regels>📖 Spelregels</button><button class="sec" data-log>📜 Logboek</button><button class="sec" data-geluid aria-pressed="true">🔊 Geluid aan</button><button class="sec" id="bSchud">📳 Schudden aanzetten</button><button class="sec nodig hidden">Speler (opnieuw) uitnodigen</button><button class="sec hidden" id="bStop" data-act="stop">🏁 Spel nu stoppen</button></div>
+    <div class="klein" style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center"><button class="sec" data-tv="1">📺 Tv-stand</button><button class="sec" data-regels>📖 Spelregels</button><button class="sec" data-log>📜 Logboek</button><button class="sec" data-geluid aria-pressed="true">🔊 Geluid aan</button><button class="sec" id="bSchud">📳 Schudden aanzetten</button><button class="sec" id="bSchudTest">📳 Schudden testen</button><button class="sec nodig hidden">Speler (opnieuw) uitnodigen</button><button class="sec hidden" id="bStop" data-act="stop">🏁 Spel nu stoppen</button></div>
   </div>
 </section>
 
@@ -115,13 +125,12 @@
       <button class="sec" id="bNaar1">Terug naar de code van stap 1</button>
     </div>
     <div id="nStap3" class="hidden" style="display:grid;gap:.5rem;text-align:center" role="status">
-      <div style="font-size:2.2rem" aria-hidden="true">⏳</div>
-      <div><b>Stap 3.</b> Antwoord ontvangen. Bezig met verbinden…</div>
-      <div class="hint">Dit duurt meestal een paar tellen. Het venster sluit vanzelf als het gelukt is.</div>
-      <div id="nLang" class="hidden" style="display:grid;gap:.5rem">
-        <div>Het duurt langer dan normaal. Zitten jullie op dezelfde wifi? Probeer het anders opnieuw met een nieuwe code.</div>
-        <button class="nodig">Opnieuw proberen met een nieuwe code</button>
+      <div id="nWacht" style="display:grid;gap:.5rem">
+        <div style="font-size:2.2rem" aria-hidden="true">⏳</div>
+        <div><b>Stap 3.</b> Antwoord ontvangen. Bezig met verbinden…</div>
+        <div class="hint">Dit duurt meestal een paar tellen. Het venster sluit vanzelf als het gelukt is.</div>
       </div>
+      <div id="nLang" class="hidden"></div>
     </div>
     <button class="sec" data-sluitnodig>Sluiten</button>
   </div>
@@ -131,10 +140,22 @@
   <button id="vraagJa">Ja</button><button class="sec" id="vraagNee">Nee, terug</button></div>
 </div></div>
 
+<script>
+// Laadt een van de bestanden van het spel niet (geen internet, haperende verbinding), dan zegt de pagina dat netjes.
+function laadFout() {
+  if (document.getElementById('laadFout')) return;
+  var d = document.createElement('div');
+  d.id = 'laadFout'; d.setAttribute('role', 'alert');
+  d.style.cssText = 'position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:1.5rem;background:#14213d;color:#fdf6e8;text-align:center;font:1.1rem/1.4 system-ui,sans-serif';
+  d.innerHTML = '<div style="max-width:22rem;display:grid;gap:1rem"><div style="font-size:3rem" aria-hidden="true">📡</div><div><b>Het spel kon niet helemaal laden.</b><br>Controleer je internet en ververs de pagina.</div>'
+    + '<button onclick="location.reload()" style="font:inherit;font-weight:700;min-height:48px;border:0;border-radius:14px;padding:.7em 1.1em;background:#fca311;color:#14213d;cursor:pointer">Pagina verversen</button></div>';
+  document.body.appendChild(d);
+}
+</script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
-<script src="config.js?v=15"></script>
-<script src="regels.js?v=15"></script>
-<script src="game.js?v=15"></script>
+<script src="config.js?v=16" onerror="laadFout()"></script>
+<script src="regels.js?v=16" onerror="laadFout()"></script>
+<script src="game.js?v=16" onerror="laadFout()"></script>
 </body>
 </html>

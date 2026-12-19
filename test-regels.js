@@ -26,7 +26,7 @@ const eis = (ok, tekst) => { if (!ok) { fouten++; if (fouten <= 25) console.log(
 const echteHandel = T.handel;
 let fxActies = 0;
 T.handel = (pid, a) => {
-  const voor = T.S, kas = {}, seq = voor && voor.fx ? voor.fx.seq : 0;
+  const voor = T.S, kas = Object.create(null), seq = voor && voor.fx ? voor.fx.seq : 0;
   if (voor) voor.players.forEach(p => { kas[p.id] = p.cash; });
   echteHandel(pid, a);
   const S = T.S;

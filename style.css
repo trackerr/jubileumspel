@@ -83,13 +83,22 @@ label{font-size:.9rem;color:var(--zacht)}
           mask:conic-gradient(from -30deg at 50% 100%,#000 60deg,#0000 0) 0 0/var(--slinger-b) 100% round}
 .paneel::before{margin:0 -.4rem .9rem;border-top:0}
 .kaartje{background:var(--paneel);border:1px solid #ffffff14;border-radius:var(--r-l);padding:1rem;margin-bottom:1rem;display:grid;gap:.7rem;box-shadow:var(--schaduw-klein)}
-#status{position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top,0px));transform:translateX(-50%);background:#fff;color:var(--inkt);font-weight:700;
-  padding:.65em 1em;border-radius:var(--r-m);border-left:6px solid var(--goud);z-index:50;width:max-content;max-width:92vw;text-align:center;box-shadow:var(--schaduw);animation:zak .25s;cursor:pointer;
-  max-height:40vh;overflow:auto;overflow-wrap:anywhere}
+/* De melding staat nooit over invoervelden: in een open venster staat hij boven de inhoud (.in-venster), op het begin- en
+   wachtscherm bovenaan in de pagina (.in-paneel) en alleen in het spel hangt hij los boven het bord (.los).
+   Het spel (plaatsMeldingen) kiest de plek. Wegtikken kan altijd, ook met het kruisje. */
+#status{display:flex;align-items:flex-start;gap:.5em;background:#fff;color:var(--inkt);font-weight:700;font-size:.95rem;line-height:1.3;
+  padding:.55em .55em .55em .9em;border-radius:var(--r-m);border-left:6px solid var(--goud);text-align:left;box-shadow:var(--schaduw);cursor:pointer;overflow:auto;overflow-wrap:anywhere}
+#status .st-tekst{flex:1;min-width:0;align-self:center}
+#status .st-x{flex:none;width:36px;min-height:36px;padding:0;border-radius:50%;background:var(--creme-2);color:var(--inkt);box-shadow:none;font-size:1rem;line-height:1}
+#status.los{position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:50;width:max-content;max-width:92vw;max-height:40vh;animation:zak .25s}
+#status.in-paneel{margin:0 0 1rem}
+#status.in-venster{flex:none;position:relative;z-index:1;width:min(92vw,380px);max-height:34%}
 @keyframes zak{from{transform:translate(-50%,-140%)}}
 .code{font-size:2.6rem;letter-spacing:.25em;font-weight:800;text-align:center;color:var(--goud);font-variant-numeric:tabular-nums}
 #qr,#qrAntw{display:flex;justify-content:center}
-#qr svg,#qrAntw svg{background:#fff;border-radius:var(--r-s);width:min(74vw,280px);height:min(74vw,280px);box-shadow:var(--schaduw-klein)}
+#qr svg,#qrAntw svg{--qr:min(74vw,280px);background:#fff;border-radius:var(--r-s);width:var(--qr);height:var(--qr);box-shadow:var(--schaduw-klein);flex:none}
+/* de code past altijd binnen de hoogte van het scherm (liggende telefoon) */
+@supports (height:1dvh){#qr svg,#qrAntw svg{--qr:min(74vw,280px,100dvh - 28px)}}
 .rij{display:flex;gap:.6rem;flex-wrap:wrap}
 .rij>*{flex:1}
 ul.spelers{list-style:none;margin:0;padding:0;display:grid;gap:.4rem}
@@ -196,13 +205,13 @@ ul.spelers .tok{flex:none;animation:none}
 .klein button{padding:.4em .8em;font-size:.85rem;min-height:44px;margin:.25rem .15rem 0}
 
 /* ---- vensters ---- */
-.overlay{position:fixed;inset:0;background:#0a1226d9;display:flex;align-items:center;justify-content:center;z-index:20;padding:1rem;
-  padding-top:max(1rem,calc(var(--status-h,0px) + 10px + env(safe-area-inset-top,0px)));   /* een venster schuift onder de balk bovenaan door */
+.overlay{position:fixed;inset:0;background:#0a1226d9;display:flex;flex-direction:column;gap:8px;align-items:center;justify-content:center;z-index:20;padding:1rem;
+  padding-top:max(1rem,env(safe-area-inset-top,0px));   /* een melding staat als eerste in de overlay, het venster eronder krimpt mee */
   -webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);animation:vervaag .22s ease-out}
 /* de animatie zit op de overlay (die blijft bestaan), niet op het venster: dat wordt bij elke zet opnieuw opgebouwd */
 @keyframes vervaag{from{opacity:0;transform:scale(1.05)}}
-.venster{background:var(--creme);color:var(--inkt);border-radius:var(--r-l);width:min(92vw,380px);overflow:auto;max-height:calc(92vh - var(--status-h,0px));box-shadow:var(--schaduw);overscroll-behavior:contain}
-@supports (height:1dvh){.venster{max-height:calc(92dvh - var(--status-h,0px))}}
+.venster{background:var(--creme);color:var(--inkt);border-radius:var(--r-l);width:min(92vw,380px);overflow:auto;max-height:92vh;flex:0 1 auto;min-height:0;box-shadow:var(--schaduw);overscroll-behavior:contain}
+@supports (height:1dvh){.venster{max-height:92dvh}}
 /* kop: de groepskleur (door het spel gezet) wordt lichter gemaakt, zodat donkere tekst altijd leesbaar is */
 .venster .kop{position:sticky;top:0;z-index:1;padding:.85rem 1rem 1.05rem;color:var(--inkt);font-weight:800;font-size:1.2rem;line-height:1.2;text-align:center;text-wrap:balance;
   background-color:var(--goud);
@@ -239,7 +248,7 @@ ul.spelers .tok{flex:none;animation:none}
   animation:confetti 9s linear infinite}
 @keyframes confetti{to{transform:translateY(37.5%)}}
 .kaartin{--k1:#fff6d6;--k2:#fca311;--k3:#ff9f6b;--kband:#7a2e12;
-  position:relative;width:min(84vw,330px);aspect-ratio:3/4;max-height:86vh;border-radius:24px;padding:1.5rem 1.3rem 1.2rem;display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:.5rem;text-align:center;color:var(--inkt);
+  position:relative;width:min(84vw,330px);aspect-ratio:3/4;max-height:min(86vh,100dvh - 24px);flex:none;overflow:hidden;border-radius:24px;padding:1.5rem 1.3rem 1.2rem;display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:.5rem;text-align:center;color:var(--inkt);
   background:linear-gradient(165deg,var(--k1),var(--k2) 62%,var(--k3));border:5px solid #fff;box-shadow:0 20px 60px #000c;animation:flip .7s cubic-bezier(.2,.8,.3,1.2)}
 .kaartin::before{content:"";position:absolute;inset:7px;border:2px dashed #14213d40;border-radius:15px;pointer-events:none}
 .kaartin.verrassing{--k1:#e6fbff;--k2:#8fdcf2;--k3:#7fb2ff;--kband:#123a6b}
@@ -266,7 +275,7 @@ ul.spelers .tok{flex:none;animation:none}
    zodat de kop van het venster vrij blijft. Ze verdwijnen vanzelf en laten tikken door (pointer-events:none). */
 #toasts{position:fixed;left:0;right:0;top:calc(8px + var(--status-h,0px) + env(safe-area-inset-top,0px));z-index:45;display:grid;gap:6px;justify-items:center;pointer-events:none;padding:0 8px}
 #toasts.onder{top:auto;bottom:calc(8px + env(safe-area-inset-bottom,0px))}
-.toast{background:#fff;color:var(--inkt);border:0;border-left:6px solid var(--goud);border-radius:var(--r-m);padding:.5em .9em;max-width:min(94vw,420px);min-width:0;text-align:center;box-shadow:var(--schaduw);animation:toastin .25s;font-size:.92rem;line-height:1.25;font-weight:600}
+.toast{background:#fff;color:var(--inkt);border:0;border-left:6px solid var(--goud);border-radius:var(--r-m);padding:.5em .9em;max-width:min(94vw,420px,100%);min-width:0;text-align:center;box-shadow:var(--schaduw);animation:toastin .25s;font-size:.92rem;line-height:1.25;font-weight:600}
 .toast b{display:block;font-size:1.08rem;color:var(--inkt)}
 .toast span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
 #toasts.onder .toast{padding:.35em .8em}
@@ -317,8 +326,15 @@ button[aria-pressed=false]{opacity:.75}
   #actie{padding:.55rem;gap:.45rem}
   #actie button{min-height:46px}
   .sp{min-height:46px;padding:.3rem .55rem}
-  .kaartin{aspect-ratio:auto;height:86vh;width:min(70vw,420px)}
-  .kanim{font-size:4rem}
+  .kaartin{aspect-ratio:auto;height:86vh;height:min(86vh,100dvh - 20px);width:min(70vw,420px);padding:.8rem 1rem .7rem;gap:.3rem}
+  .kaartin p{font-size:1rem}
+  .kanim{font-size:3.2rem}
+  /* vensters gebruiken de volle hoogte en mogen breder */
+  .overlay{padding:6px max(6px,env(safe-area-inset-right,0px)) 6px max(6px,env(safe-area-inset-left,0px))}
+  .venster{max-height:calc(100vh - 12px);width:min(94vw,560px)}
+  @supports (height:1dvh){.venster{max-height:calc(100dvh - 12px)}}
+  #status.in-venster{width:min(94vw,560px);max-height:42%}
+  .venster .kop{padding:.5rem 1rem .8rem;font-size:1.05rem}
   .venster .sfeerbeeld,#actie .sfeerbeeld{display:none!important}   /* geen plaatje als de hoogte krap is: de knoppen gaan voor */
 }
 
@@ -445,5 +461,64 @@ body.tv #spelers{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
 }
 
 /* vaknamen zonder lidwoord op het bord: iets groter en nette afbreking */
-.vak .nm{font-size:max(1.75cqw,6.6px);overflow-wrap:anywhere}
-.vak .nm.lang{font-size:max(1.38cqw,5.3px);letter-spacing:-.02em}
+.vak .nm{font-size:max(1.75cqw,9px);overflow-wrap:anywhere}
+.vak .nm.lang{font-size:max(1.38cqw,9px);letter-spacing:-.02em}
+.vak .pr{font-size:max(1.45cqw,9px)}
+
+/* ---- smal bord (telefoon, onder 520 px): geen naam en prijs in het vak ----
+   Alleen een groot icoon, de groepskleur als strook, de eigenaar als dikke rand met tint, slingers als streepjes
+   onderin en een pion van minstens 18 px. Naam, prijs en huur staan in de regel onder het bord (#vakRegel) en in het
+   vakvenster. Het spel zet body.smalbord op dezelfde grens. */
+@container (max-width:519.98px){
+  .vak{justify-content:center;padding:0;border-radius:1.4cqw}
+  .vak .nm,.vak .pr{display:none}
+  .vak .strip{height:2.6cqw;-webkit-mask:none;mask:none}
+  .vak .ico,.vak .strip~.ico{font-size:6cqw;line-height:1;margin-top:0}
+  .vak .strip~.ico{margin-top:2.4cqw}
+  .vak.hoek .ico{font-size:6.8cqw}
+  .vak.bezit{box-shadow:inset 0 0 0 1cqw var(--o),0 .25cqw .5cqw #0005}
+  .vak.bezit .strip{top:1cqw;left:1cqw;right:1cqw;height:2cqw}
+  .vak .lvl{top:auto;bottom:1.5cqw;left:50%;right:auto;transform:translateX(-50%);width:calc(var(--n,1)*2.2cqw - .5cqw);height:1.5cqw;font-size:0;letter-spacing:0;text-shadow:none;
+    background:repeating-linear-gradient(90deg,var(--inkt) 0 1.7cqw,#0000 0 2.2cqw);filter:drop-shadow(0 0 .2cqw #fff) drop-shadow(0 0 .2cqw #fff)}
+  .toks,.strip~.toks{top:0;bottom:0;align-items:center}
+  .strip~.toks{top:2cqw}
+  .tok{width:max(5.2cqw,18px);height:max(5.2cqw,18px);font-size:max(3.1cqw,11px);border-width:.35cqw}
+  .toks .tok+.tok{margin-left:-.7cqw}
+  .toks:has(.tok:nth-child(3)) .tok+.tok{margin-left:-2.8cqw}
+  .toks:has(.tok:nth-child(4)) .tok+.tok{margin-left:-3.6cqw}
+  .toks:has(.tok:nth-child(5)) .tok+.tok{margin-left:-4cqw}
+  .toks:has(.tok:nth-child(6)) .tok+.tok{margin-left:-4.25cqw}
+}
+#vakRegel{display:none}
+body.smalbord #vakRegel:not(.hidden){display:block;width:100%;min-height:44px;padding:.45em .8em;font-size:.95rem;font-weight:600;line-height:1.25;text-align:center;
+  background:var(--creme);color:var(--inkt);border-radius:var(--r-m);box-shadow:0 3px 0 var(--creme-2),var(--schaduw-klein)}
+#vakRegel span{color:var(--inkt-zacht)}
+
+/* ---- links als knop, info-knop, uitleg bij een mislukte verbinding ---- */
+a.knop{display:flex;align-items:center;justify-content:center;min-height:44px;padding:.45em .8em;border-radius:var(--r-m);background:var(--paneel-2);color:#fff;font-weight:700;font-size:.9rem;
+  text-decoration:none;text-align:center;box-shadow:0 3px 0 #223a66,var(--schaduw-klein)}
+a.knop:active{transform:translateY(2px);box-shadow:0 1px 0 #223a66}
+.bezitrij .info{min-width:44px;min-height:44px;padding:0;font-size:1.25rem}
+.nethulp{display:grid;gap:.55rem;text-align:left;font-size:.95rem;line-height:1.35}
+.nethulp>b{font-size:1.1rem}
+.nethulp ol{margin:0;padding-left:1.3em;display:grid;gap:.4rem}
+.nethulp details{font-size:.8rem;opacity:.85}
+.nethulp summary{cursor:pointer;padding:.5em 0}
+.nethulp code{display:block;font:11px/1.35 monospace;overflow-wrap:anywhere;-webkit-user-select:all;user-select:all}
+#nLang{background:#fff;border:2px solid var(--rood);border-radius:var(--r-m);padding:.8rem}
+#netHulpS{background:var(--nacht-2);border:2px solid var(--goud);border-radius:var(--r-m);padding:.8rem;color:var(--tekst)}
+#netHulpS .hint{color:var(--zacht)}
+
+/* ---- regel voor de maker (alleen met ?diag of vijf tikken op het versienummer) ---- */
+#diag{position:fixed;left:0;right:0;bottom:0;z-index:60;background:#000c;color:#9ae6b4;font:11px/1.3 monospace;padding:4px 6px;text-align:center;overflow-wrap:anywhere;pointer-events:none}
+
+/* ---- liggende telefoon: vriendelijke hint over het hele scherm (niet in tv-stand, en weg na "Toch zo doorgaan") ---- */
+#draai{display:none}
+@media (max-height:420px) and (orientation:landscape) and (pointer:coarse){
+  body:not(.tv):not(.liggend-ok) #draai{display:flex;position:fixed;inset:0;z-index:90;align-items:center;justify-content:center;padding:.8rem;background:var(--nacht);text-align:center;overflow:auto}
+}
+#draai>div{display:grid;gap:.45rem;justify-items:center;max-width:26rem}
+#draai b{font-size:1.4rem;color:var(--goud)}
+#draai p{margin:0;color:var(--zacht)}
+.draai-ico{font-size:2.8rem;line-height:1;animation:kantel 2.4s ease-in-out infinite}
+@keyframes kantel{0%,25%{transform:rotate(90deg)}60%,100%{transform:rotate(0)}}

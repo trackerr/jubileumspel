@@ -3,6 +3,10 @@
 // De spelregels staan in regels.js; de opmaak in style.css.
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// Zonder config.js en regels.js kan het spel niet starten. Zeg dat dan netjes (laadFout staat in index.html).
+let geladen = false;
+try { geladen = !!(C && Array.isArray(C.vakken) && N > 0 && typeof nieuweStand === 'function' && typeof VERSIE === 'string'); } catch (e) {}
+if (!geladen) { if (window.laadFout) window.laadFout(); throw new Error('Het spel is niet compleet geladen (config.js of regels.js ontbreekt).'); }
 const PREFIX = 'jubileumspel-v1-';
 const QS = new URLSearchParams(location.search);
 const LOKAAL = QS.has('lokaal');           // testmodus: tabbladen in dezelfde browser, zonder internet
@@ -18,36 +22,105 @@ let gezien = { rol: 0, kaart: 0, fx: 0 }, openVak = null, bezigMetRol = 0;
 
 function sync() {
   veilHostBij();
-  try { localStorage.setItem('jub-stand-' + code, JSON.stringify(S)); } catch (e) {}
+  try { localStorage.setItem('jub-stand-' + code, JSON.stringify(S)); stempelStand(); } catch (e) {}
   const st = JSON.parse(JSON.stringify(S));
   zendAllen(st);
   ontvang(st);
 }
 
+// Bewaarde standen krijgen een tijdstempel (in 'jub-standen'), zodat oude spellen bij het starten opgeruimd kunnen worden.
+let standTijden = {}, standGestempeld = 0;
+function stempelStand() {
+  const nu = Date.now();
+  if (!code || (standTijden[code] && nu - standGestempeld < 60000)) return;
+  standTijden[code] = standGestempeld = nu;
+  try { localStorage.setItem('jub-standen', JSON.stringify(standTijden)); } catch (e) {}
+}
+// Ruimt standen op die ouder zijn dan 14 dagen. Het spel dat in dit tabblad loopt blijft altijd staan.
+// Een stand zonder tijdstempel (van een oudere versie) krijgt er nu een en gaat dus over 14 dagen weg.
+function ruimStandenOp() {
+  try {
+    let tijden = {};
+    try { tijden = JSON.parse(localStorage.getItem('jub-standen')) || {}; } catch (e) {}
+    const nu = Date.now(), lopend = sessionStorage.jubCode || '', grens = 14 * 24 * 3600 * 1000, blijft = {};
+    Object.keys(localStorage).filter(k => k.startsWith('jub-stand-')).forEach(k => {
+      const c = k.slice(10), tijd = +tijden[c] > 0 ? +tijden[c] : nu;
+      if (c !== lopend && nu - tijd > grens) localStorage.removeItem(k); else blijft[c] = tijd;
+    });
+    standTijden = blijft;
+    localStorage.setItem('jub-standen', JSON.stringify(blijft));
+  } catch (e) {}
+}
+
 // ---------------------------------------------------------------- verbinding
+// Een melding voor de speler. De tekst staat in melding.tekst; plaatsMeldingen zet hem op de goede plek op het scherm.
+// 'blijf' = blijft staan tot hij weggetikt wordt (of tot het venster waar hij bij hoort sluit).
 function melding(t, blijf) {
-  const el = $('#status');
   clearTimeout(melding.t);
-  if (!t) { el.classList.add('hidden'); return plaatsMeldingen(); }
-  el.textContent = t; el.classList.remove('hidden');
-  if (!blijf) melding.t = setTimeout(() => { el.classList.add('hidden'); plaatsMeldingen(); }, 5000);
+  melding.tekst = t ? String(t) : '';
+  const top = t ? bovensteVenster() : null;
+  melding.bij = top ? top.id : null;
+  if (t && !blijf) melding.t = setTimeout(() => melding(''), 5000);
   plaatsMeldingen();
 }
-// De balk bovenaan en de meldingen mogen de kop van een open venster niet bedekken. Daarom schuift een venster
-// onder de balk door (via --status-h) en gaan de meldingen naar de onderrand als er boven het venster geen plek is.
+function bovensteVenster() {
+  const open = [...document.querySelectorAll('.overlay:not(.hidden)')].filter(o => o.id !== 'kaart');
+  return open.find(o => o.id === 'vraagModal') || open[open.length - 1] || null;
+}
+// Het meldingsvak. Sommige vensters worden bij elke zet opnieuw opgebouwd; is het vak daarbij verdwenen, dan komt er een nieuw.
+function statusEl() {
+  let el = $('#status');
+  if (!el) { el = document.createElement('div'); el.id = 'status'; el.className = 'hidden'; el.setAttribute('role', 'alert'); }
+  if (!el.querySelector('.st-x')) el.innerHTML = '<span class="st-tekst"></span><button type="button" class="st-x" aria-label="Melding sluiten">✕</button>';
+  return el;
+}
+// Zet de melding en de korte berichten (toasts) op hun plek:
+// - staat er een venster open, dan staat de melding in dat venster, boven de inhoud (hij bedekt dus niets);
+// - op het begin- en wachtscherm staat hij bovenaan in de pagina, boven de invoervelden;
+// - in het spel hangt hij boven het bord.
+// De korte berichten staan boven het bord en wijken naar de onderrand als ze anders de kop van een venster of de
+// actiebalk ("Klaar met je beurt?") zouden bedekken.
 function plaatsMeldingen() {
-  const st = $('#status'), bak = $('#toasts');
-  if (!st || !bak) return;
-  const h = st.classList.contains('hidden') ? 0 : Math.ceil(st.getBoundingClientRect().height) + 14;
+  const bak = $('#toasts');
+  if (!bak) return;
+  const st = statusEl(), tekst = melding.tekst || '';
+  let h = 0;
+  if (!tekst) st.classList.add('hidden');
+  else {
+    const top = bovensteVenster(), sectie = top ? null : ['home', 'lobby'].map(id => $('#' + id)).find(s => s && !s.classList.contains('hidden'));
+    const ouder = top || sectie || document.body, soort = top ? 'in-venster' : sectie ? 'in-paneel' : 'los';
+    const nieuw = st.classList.contains('hidden') || st.parentNode !== ouder;
+    if (st.parentNode !== ouder || (ouder !== document.body && ouder.firstElementChild !== st)) ouder.insertBefore(st, ouder.firstChild);
+    st.className = soort;
+    const vak = st.querySelector('.st-tekst');
+    if (vak.textContent !== tekst) vak.textContent = tekst;
+    if (soort === 'los') h = Math.ceil(st.getBoundingClientRect().height) + 14;
+    else if (nieuw && soort === 'in-paneel') { try { st.scrollIntoView({ block: 'nearest' }); } catch (e) {} }
+  }
   document.documentElement.style.setProperty('--status-h', h + 'px');
-  if (!bak.children.length) return bak.classList.remove('onder');
-  bak.classList.remove('onder');
+  bak.classList.remove('onder'); bak.style.left = bak.style.right = '';
+  if (!bak.children.length) return;
+  const game = $('#game'), actie = $('#actie'), inSpel = !game.classList.contains('hidden');
+  if (inSpel && getComputedStyle(game).flexDirection === 'row') {      // bord links, paneel rechts: de berichten blijven boven het bord
+    const b = $('#bord').getBoundingClientRect();
+    bak.style.left = Math.max(0, b.left) + 'px'; bak.style.right = Math.max(0, window.innerWidth - b.right) + 'px';
+  }
   // offsetTop in plaats van getBoundingClientRect: een venster dat nog in beeld veert, telt op zijn eindplek
-  const nodig = bak.offsetTop + bak.offsetHeight + 6;
-  const dicht = [...document.querySelectorAll('.overlay:not(.hidden)')].some(o => { const v = o.querySelector('.venster,.kaartin'); return v && v.offsetTop < nodig; });
-  bak.classList.toggle('onder', dicht);
+  const hoog = bak.offsetHeight, boven = bak.offsetTop, nodig = boven + hoog + 6;
+  let onder = [...document.querySelectorAll('.overlay:not(.hidden)')].some(o => { const v = o.querySelector('.venster,.kaartin'); return v && v.offsetTop < nodig; });
+  if (!onder && inSpel && actie && actie.offsetParent) {
+    const a = actie.getBoundingClientRect(), k = bak.getBoundingClientRect();
+    if (a.right > k.left && a.left < k.right) {
+      const over = (van, tot) => Math.max(0, Math.min(a.bottom, tot) - Math.max(a.top, van));
+      const bovenin = over(boven, boven + hoog + 4), onderin = over(window.innerHeight - hoog - 12, window.innerHeight);
+      onder = bovenin > 0 && onderin < bovenin;
+    }
+  }
+  bak.classList.toggle('onder', onder);
 }
 window.addEventListener('resize', plaatsMeldingen);
+window.addEventListener('scroll', () => { if ($('#toasts').children.length) plaatsMeldingen(); }, { passive: true });
+document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#status')) melding(''); });      // een melding tik je weg (of met het kruisje)
 function onthoud(rol, naam) { sessionStorage.jubRol = rol; sessionStorage.jubCode = code; sessionStorage.jubNaam = naam; }
 function vergeet() { delete sessionStorage.jubRol; delete sessionStorage.jubCode; }
 
@@ -61,32 +134,101 @@ function adressen(sdp) {
 }
 // Bewaakt een verbinding: houdt het toestel-object vast en laat onderin het verloop zien,
 // zodat bij problemen te zien is in welke stap het misgaat.
+// De regel onderin (#diag) is voor de maker: hij staat alleen aan met ?diag in het adres of na vijf keer tikken op het
+// versienummer op het beginscherm. De uitleg voor spelers komt pas als verbinden echt mislukt:
+// - de verbinding meldt 'failed';
+// - spelleider: twintig tellen na het aannemen van een antwoord is er nog geen verbinding;
+// - speler: zijn kant heeft het zoeken opgegeven ('disconnected' zonder ooit contact) en hij wacht al een halve minuut.
+//   In een werkend netwerk heeft de speler al contact ('connected') voordat de spelleider zijn code scant.
 const alleVerbindingen = [];
-function bewaak(pc, isOpen) {
+let diagAan = QS.has('diag'), diagVan = null;
+try { diagAan = diagAan || sessionStorage.jubDiag === '1'; } catch (e) {}
+function bewaak(pc, isOpen, rol) {
   alleVerbindingen.push(pc);
   const t0 = Date.now(), sec = () => Math.round((Date.now() - t0) / 1000), verloop = [];
-  let gemeld = false, klaar = false;
+  let gemeld = false, klaar = false, tik = 0, wachtT = 0, begin = t0, contact = false;
+  const regel = () => {
+    const dtls = pc.sctp && pc.sctp.transport ? pc.sctp.transport.state : '-', l = pc.localDescription, r = pc.remoteDescription;
+    return `${VERSIE} ${rol} ${verloop.join(' ')} | nu: ice ${pc.iceConnectionState}, dtls ${dtls}, lokaal netwerk ${lnaStaat}, ${sec()}s | dit toestel: ${l ? adressen(l.sdp) : '-'} | ander: ${r ? adressen(r.sdp) : '-'}`;
+  };
+  const stop = () => {
+    clearInterval(tik); tik = 0;
+    if (diagVan === pc) { diagVan = null; $('#diag').classList.add('hidden'); }
+  };
   const toon = () => {
     if (klaar) return;
-    const el = $('#diag');
-    if (isOpen()) { klaar = true; el.classList.add('hidden'); return; }
-    const dtls = pc.sctp && pc.sctp.transport ? pc.sctp.transport.state : '-';
-    el.textContent = `${VERSIE} ${verloop.join(' ')} | nu: ice ${pc.iceConnectionState}, dtls ${dtls}, ${sec()}s`;
-    el.classList.remove('hidden');
+    if (isOpen()) { klaar = true; clearTimeout(wachtT); stop(); return netHulpWeg(rol); }
+    if (pc.connectionState === 'closed' || pc.signalingState === 'closed' || Date.now() - begin > 180000) return stop();
+    if (rol === 'spelleider' && !pc.beantwoord && $('#nodigModal').classList.contains('hidden')) return stop();      // venster dicht en nog geen antwoord: niets te tonen
+    if (!diagAan || !tik) return;
+    diagVan = pc;
+    $('#diag').textContent = regel(); $('#diag').classList.remove('hidden');
+  };
+  const start = () => { begin = Date.now(); if (!tik && !klaar) tik = setInterval(toon, 1000); toon(); };
+  const mislukt = () => {
+    if (gemeld || klaar || isOpen()) return;
+    gemeld = true;
+    const r = regel();
+    stop();                                   // de regel voor de maker staat nu in de uitleg zelf
+    toonNetHulp(rol, r);
   };
   pc.addEventListener('iceconnectionstatechange', () => {
-    verloop.push(pc.iceConnectionState + '@' + sec());
-    if (pc.iceConnectionState === 'failed' && !gemeld && !isOpen()) {
-      gemeld = true;
-      const l = pc.localDescription, r = pc.remoteDescription;
-      melding(`Verbinden lukt niet. Maak een foto van dit scherm. [dit toestel: ${l ? adressen(l.sdp) : '-'} | ander: ${r ? adressen(r.sdp) : '-'}]`, true);
-    }
+    const s = pc.iceConnectionState;
+    verloop.push(s + '@' + sec());
+    if (s === 'connected' || s === 'completed') {      // er is contact: een eerdere uitleg klopt niet meer
+      contact = true; clearTimeout(wachtT);
+      if (gemeld) { gemeld = false; netHulpWeg(rol); }
+    } else if (s === 'failed') mislukt();
+    else if (s === 'disconnected' && rol === 'speler' && !contact) { clearTimeout(wachtT); wachtT = setTimeout(mislukt, Math.max(0, 30000 - (Date.now() - t0))); }
     toon();
   });
   pc.addEventListener('connectionstatechange', toon);
-  setInterval(toon, 1000);
-  pc.bewaakStart = () => {};
+  start();
+  pc.bewaakStop = stop;                                              // de uitnodiging vervalt of het venster sluit: de teller stopt
+  pc.bewaakStart = () => { start(); clearTimeout(wachtT); wachtT = setTimeout(mislukt, 20000); };   // antwoord aangenomen: nu moet het snel lukken
 }
+// Stopt de teller voor de maker bij alle verbindingen (ook een uitnodiging die nog gemaakt wordt) en haalt de regel weg.
+function stopDiag() {
+  alleVerbindingen.forEach(pc => { if (pc.bewaakStop) pc.bewaakStop(); });
+  diagVan = null; $('#diag').classList.add('hidden');
+}
+// De uitleg bij een mislukte verbinding, stap voor stap. Bij de spelleider staat hij in het uitnodigingsvenster,
+// bij de speler in het kaartje met zijn antwoordcode.
+function netHulpHtml(rol, regel) {
+  return '<div class="nethulp" role="alert">' + (rol === 'spelleider' ? '<b>Verbinden lukt niet.</b>'
+    : '<b>Nog geen verbinding met de spelleider.</b><div>Is je code nog niet gescand? Laat de spelleider dat eerst doen; dit bericht verdwijnt vanzelf zodra het lukt. Is je code wel gescand en gebeurt er niets? Lees dan verder.</div>')
+    + '<div>Zitten jullie op dezelfde wifi? Dan mag Chrome waarschijnlijk nog niet met andere toestellen op je wifi praten. Loop dit na op <b>beide</b> telefoons:</div><ol>'
+    + '<li>Vraagt Chrome of deze site apparaten op je lokale netwerk mag vinden? Tik op <b>Toestaan</b>.</li>'
+    + (lnaStaat === 'denied' ? '<li>Chrome houdt het lokale netwerk nu tegen voor deze site. Tik links van het webadres op het icoon, kies Machtigingen en sta het lokale netwerk toe.</li>' : '')
+    + '<li>Komt die vraag niet? Open op je telefoon <b>Instellingen → Apps → Chrome → Machtigingen</b> en sta <b>Apparaten in de buurt</b> of <b>Lokaal netwerk</b> toe. De naam kan per toestel verschillen.</li>'
+    + '<li>' + (rol === 'spelleider' ? 'Ververs daarna deze pagina en maak een nieuwe uitnodiging. Je spel blijft bewaard; wie al binnen was, nodig je daarna opnieuw uit.'
+      : 'Ververs daarna deze pagina en vraag de spelleider om een nieuwe uitnodiging.') + '</li></ol>'
+    + (rol === 'spelleider' ? '<button class="nodig">Opnieuw proberen</button><button class="sec" data-ververs>Pagina verversen</button><div class="hint">Opnieuw proberen maakt een nieuwe code, zonder dat de andere spelers hun verbinding kwijtraken.</div>'
+      : '<button data-ververs>Opnieuw proberen</button>')
+    + '<details><summary>Gegevens voor de maker</summary><code>' + esc(regel) + '</code></details></div>';
+}
+function toonNetHulp(rol, regel) {
+  const html = netHulpHtml(rol, regel);
+  if (rol === 'spelleider') {
+    if ($('#nStap3').classList.contains('hidden')) nodigStap(3);
+    $('#nWacht').classList.add('hidden');
+    $('#nLang').innerHTML = html; $('#nLang').classList.remove('hidden');
+    if (melding.tekst === 'Verbinden...') melding('');
+    venster($('#nodigModal'), true);
+  } else {
+    // onder de antwoordcode, zodat die te scannen blijft; bovenaan de pagina wijst een melding ernaar
+    const el = $('#netHulpS');
+    el.innerHTML = html; el.classList.remove('hidden');
+    melding(NET_WIJS, true);
+  }
+}
+const NET_WIJS = 'Nog geen verbinding. Onder je code lees je wat je kunt doen.';
+function netHulpWeg(rol) {
+  const el = $(rol === 'spelleider' ? '#nLang' : '#netHulpS');
+  if (el) { el.classList.add('hidden'); el.innerHTML = ''; }
+  if (rol !== 'spelleider' && melding.tekst === NET_WIJS) melding('');
+}
+document.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-ververs]')) location.reload(); });
 const BASIS = location.origin + location.pathname;
 const conns = [], wachtend = {};
 function iceKlaar(pc) {
@@ -128,25 +270,34 @@ function startHost(c, naam, oud) {
   }
   handel(me, { t: 'join', name: naam });
 }
-// Nieuwe Android- en Chrome-versies laten een site pas met toestellen op het lokale netwerk praten
-// na toestemming. Zonder die toestemming komt de verbinding stil niet tot stand, dus we vragen er zelf om.
-async function lokaalNetwerk() {
-  if (LOKAAL || !navigator.permissions) return true;
+// Nieuwe Chrome-versies (Local Network Access, vanaf Chrome 142) en Android 16/17 laten een site pas met toestellen
+// op het lokale netwerk praten na toestemming. Chrome toont die vraag bij een verzoek naar een lokaal adres dat
+// bereikbaar is: fetch met targetAddressSpace 'local' naar een privé-adres. De vorige versie vroeg poort 9 op; die
+// staat bij Chrome op de lijst met verboden poorten, dus dat verzoek sneuvelde al voor de vraag kon komen.
+// Dit is een stille poging: hij wacht nergens op en geeft nooit een melding. Lukt verbinden daarna toch niet, dan
+// komt de uitleg van toonNetHulp. Het adres van de router wordt afgeleid uit de wifi-adressen in de uitnodiging of
+// het antwoord (x.x.x.1 en x.x.x.254); staan die er niet in, dan proberen we een paar veelgebruikte routeradressen.
+let lnaStaat = '-', lnaAc = null;
+const lnaGevraagd = new Set();
+async function lokaalNetwerk(...sdps) {
+  if (LOKAAL || !navigator.permissions || !window.fetch) return;
   let st = null;
-  for (const n of ['local-network', 'local-network-access']) { try { st = await navigator.permissions.query({ name: n }); break; } catch (e) {} }
-  if (!st || st.state === 'granted') return true;
-  const uitleg = 'Chrome mag nog niet met toestellen op je wifi praten. Tik links van het webadres op het instellingen-icoon, kies Machtigingen en sta "Lokaal netwerk" toe. Sta daarna ook de Android-vraag toe.';
-  if (st.state === 'denied') { melding(uitleg, true); return false; }
-  melding('Tik op "Toestaan" als je browser vraagt om toegang tot het lokale netwerk. Dat is nodig om de andere spelers te bereiken.', true);
-  const ac = new AbortController();
-  const gewijzigd = new Promise(r => { st.onchange = r; });
-  // een verzoek naar een lokaal adres laat de browser de toestemmingsvraag tonen
-  const poging = fetch('http://192.168.0.1:9/', { mode: 'no-cors', targetAddressSpace: 'local', signal: ac.signal }).catch(() => {});
-  await Promise.race([gewijzigd, poging.then(() => new Promise(r => setTimeout(r, 1500))), new Promise(r => setTimeout(r, 60000))]);
-  ac.abort();
-  if (st.state === 'granted') { melding(''); return true; }
-  melding(uitleg, true);
-  return false;
+  try { st = await navigator.permissions.query({ name: 'local-network' }); } catch (e) { lnaStaat = 'onbekend'; return; }   // browser kent de toestemming niet: niets te vragen
+  lnaStaat = st.state;
+  st.onchange = () => { lnaStaat = st.state; if (st.state !== 'prompt' && lnaAc) lnaAc.abort(); };
+  if (st.state !== 'prompt') return;
+  const doelen = new Set();
+  sdps.forEach(s => (String(s || '').match(/ (?:10|192\.168|172\.(?:1[6-9]|2\d|3[01]))(?:\.\d{1,3}){2,3} \d+ typ host/g) || []).forEach(m => {
+    const basis = m.trim().split(' ')[0].replace(/\.\d+$/, '.');
+    doelen.add(basis + '1'); doelen.add(basis + '254');
+  }));
+  if (!doelen.size && !lnaGevraagd.size) ['192.168.1.1', '192.168.0.1', '192.168.178.1', '192.168.2.254'].forEach(d => doelen.add(d));
+  lnaAc = lnaAc && !lnaAc.signal.aborted ? lnaAc : new AbortController();
+  doelen.forEach(ip => {
+    if (lnaGevraagd.has(ip)) return;
+    lnaGevraagd.add(ip);
+    try { fetch('http://' + ip + '/', { mode: 'no-cors', cache: 'no-store', targetAddressSpace: 'local', signal: lnaAc.signal }).catch(() => {}); } catch (e) {}
+  });
 }
 // Met cameratoestemming geeft de browser het echte wifi-adres vrij in plaats van een schuilnaam
 // die veel routers niet doorgeven. De spelleider heeft de camera toch nodig om het antwoord te scannen.
@@ -206,7 +357,7 @@ function neemBericht(m) {
 async function nodigUit() {
   const id = Math.random().toString(36).slice(2, 6);
   const pc = new RTCPeerConnection(ICE), dc = pc.createDataChannel('spel'), k = { pc, dc, pid: null };
-  dc.onopen = () => { conns.push(k); delete wachtend[id]; stopScan(); melding(''); $('#nodigModal').classList.add('hidden'); melding('Speler verbonden!'); };
+  dc.onopen = () => { conns.push(k); delete wachtend[id]; sluitNodig(); melding('Speler verbonden!'); };
   dc.onmessage = e => {
     const m = JSON.parse(e.data); k.pid = m.pid;
     if (m.a && (m.a.t === 'join' || m.a.t === 'kijk')) stuurEditie(dc);   // de editie van de spelleider geldt voor iedereen
@@ -214,9 +365,10 @@ async function nodigUit() {
     handel(m.pid, m.a);
   };
   dc.onclose = () => { const n = conns.indexOf(k); if (n >= 0) conns.splice(n, 1); if (k.pid) handel(k.pid, { t: 'weg' }); };
-  bewaak(pc, () => dc.readyState === 'open');
+  bewaak(pc, () => dc.readyState === 'open', 'spelleider');
   await pc.setLocalDescription(await pc.createOffer());
   await iceKlaar(pc);
+  lokaalNetwerk(pc.localDescription.sdp);
   wachtend[id] = pc;
   return BASIS + '#u=' + await pak({ i: id, s: pc.localDescription.sdp });
 }
@@ -224,10 +376,15 @@ async function neemAntwoord(tekst) {
   try {
     const m = tekst.match(/#a=([\w-]+)/), o = await uitpak(m ? m[1] : tekst), pc = wachtend[o.i];
     if (!pc) return melding('Dit antwoord hoort niet bij een open uitnodiging. Maak een nieuwe uitnodiging.');
-    if (pc.beantwoord) return;
-    pc.beantwoord = true;
+    if (pc.beantwoord) {    // hetzelfde antwoord nog een keer (gescand en ook als link): alleen iets zeggen als het al mislukt is
+      if (pc.iceConnectionState === 'failed' || Date.now() - pc.beantwoord > 20000) melding('Dit antwoord is al gebruikt. Maak een nieuwe uitnodiging voor deze speler.');
+      return;
+    }
+    pc.beantwoord = Date.now();
     await pc.setRemoteDescription({ type: 'answer', sdp: o.s });
-    melding('Verbinden...', true); pc.bewaakStart();
+    lokaalNetwerk(o.s, pc.localDescription && pc.localDescription.sdp);
+    if ($('#nodigModal').classList.contains('hidden')) melding('Verbinden...', true);      // met het venster open staat dit al bij stap 3
+    pc.bewaakStart();
   } catch (e) { melding('Dit antwoord is niet compleet. Kopieer het opnieuw.'); }
 }
 function haalAntwoord() {
@@ -240,7 +397,8 @@ function haalAntwoord() {
 async function beantwoord(u, naam) {
   const o = await uitpak(u), pc = new RTCPeerConnection(ICE);
   let kanaal = null;
-  bewaak(pc, () => kanaal && kanaal.readyState === 'open');
+  lokaalNetwerk(o.s);      // nog binnen de tik op Meedoen
+  bewaak(pc, () => !!kanaal && kanaal.readyState === 'open', 'speler');
   pc.ondatachannel = e => {
     const dc = kanaal = e.channel;
     stuur = a => { if (dc.readyState === 'open') dc.send(JSON.stringify({ pid: me, a })); };
@@ -255,6 +413,7 @@ async function beantwoord(u, naam) {
   const antw = await pc.createAnswer();
   await pc.setLocalDescription({ type: 'answer', sdp: antw.sdp.replace(/a=setup:active/g, 'a=setup:passive') });
   await iceKlaar(pc);
+  lokaalNetwerk(o.s, pc.localDescription.sdp);
   return BASIS + '#a=' + await pak({ i: o.i, s: pc.localDescription.sdp });
 }
 function startClient(c, naam) {   // alleen voor de testmodus (?lokaal)
@@ -405,7 +564,8 @@ function loopStappen(tok, van, n, nr) {
     const t = setInterval(() => {
       if (nr !== animatieNr) { clearInterval(t); return klaar(null); }
       // het aantal stappen volgt de klok, zodat de pion ook aankomt als het tabblad even op de achtergrond stond
-      const moet = Math.min(totaal, Math.floor((Date.now() - t0) / 170) + 1);
+      // (afgerond: de eerste tik valt rond 170 ms en is dan precies een stap; naar beneden afronden plus een gaf er twee)
+      const moet = Math.max(gedaan + 1, Math.min(totaal, Math.round((Date.now() - t0) / 170)));
       while (gedaan < moet) {
         const volgend = ((nu + richting) % N + N) % N;
         if (!zetTok(tok, nu, volgend)) { clearInterval(t); return klaar(null); }
@@ -569,7 +729,7 @@ function teken() {
       + (hier.length ? '. Hier staat: ' + hier.map(p => p.name).join(', ') : '');
     const html = '<div class="vak t-' + v.type + (i % (N / 4) === 0 ? ' hoek' : '') + (o != null ? ' bezit' : '') + (cur && cur.pos === i && spelend ? ' hier' : '') + '"'
       + ' data-i="' + i + '" role="button" tabindex="0" aria-label="' + esc(zeg) + '" style="grid-row:' + r + ';grid-column:' + c + ';' + (v.groep ? '--g:' + C.groepen[v.groep].kleur + ';' : '') + (o != null ? '--o:' + kleurVan(o) : '') + '">'
-      + (v.groep ? '<div class="strip"></div>' : '') + (l ? '<div class="lvl">' + '●'.repeat(l) + '</div>' : '')
+      + (v.groep ? '<div class="strip"></div>' : '') + (l ? '<div class="lvl" style="--n:' + l + '">' + '●'.repeat(l) + '</div>' : '')
       + '<div class="ico">' + v.ico + '</div><div class="nm' + (Math.max(...kortNaam(v).split(/[ -]/).map(w => w.length)) > 11 ? ' lang' : '') + '">' + esc(kortNaam(v)) + '</div>' + (v.prijs ? '<div class="pr">' + geld(v.prijs) + '</div>' : '')
       + '<div class="toks">' + toks + '</div></div>';
     if (getoond[i] !== html) {
@@ -660,6 +820,7 @@ function teken() {
       + '<div class="hint">' + (ik.skip ? 'Je hebt afwasdienst: je slaat je volgende beurt over. ' : '') + 'Je kunt eerst nog ' + esc(C.upgradeNaam) + 's ophangen (Mijn bezit) of ruilen.</div>' + extraKnoppen(true);
   }
   $('#actie').innerHTML = h;
+  tekenVakRegel(ik, cur);
   document.title = (mijnBeurt ? '● Jij bent aan de beurt · ' : '') + C.titel;
   // veiling: iedereen ziet hetzelfde venster en kan bieden
   const au = V.auction, vv = $('#veiling');
@@ -700,6 +861,34 @@ function teken() {
   meldNieuws(ik, cur, mijnBeurt, fxNieuw);
   plaatsMeldingen();
 }
+
+// Op een smal bord (telefoon) staan er geen namen en prijzen in de vakken. Daarom staat onder het bord een vaste regel
+// met het vak waar je pion staat, of het vak dat je net aantikte. Tik je op de regel, dan opent het vakvenster.
+let kijkVak = null, kijkBij = '';
+function tekenVakRegel(ik, cur) {
+  const el = $('#vakRegel');
+  if (!el || !V) return;
+  const sleutel = V.turn + '/' + V.rollSeq + '/' + V.phase;
+  if (sleutel !== kijkBij) { kijkBij = sleutel; kijkVak = null; }      // na een worp of een nieuwe beurt weer je eigen vak
+  const wie = ik && !ik.bankrupt ? ik : cur;
+  const i = kijkVak != null ? kijkVak : wie ? wie.pos : null, v = i != null ? C.vakken[i] : null;
+  if (!v) { el.classList.add('hidden'); return; }
+  const o = V.owner[i], eig = o != null ? V.players.find(p => p.id === o) : null;
+  const kop = kijkVak != null ? 'Aangetikt' : wie === ik ? 'Je staat op' : wie.name + ' staat op';
+  let rest = '';
+  if (v.prijs) rest = o == null ? ' · ' + geld(v.prijs) + ' · vrij' : ' · van ' + (o === me ? 'jou' : eig ? eig.name : '?') + ' · huur ' + geld(huur(V, i));
+  else if (v.type === 'belasting' && v.bedrag) rest = ' · betaal ' + geld(v.bedrag);
+  el.innerHTML = '<span>' + esc(kop) + ':</span> <b>' + esc(v.ico + ' ' + v.naam) + '</b>' + esc(rest);
+  el.dataset.vak = i; el.classList.remove('hidden');
+  el.setAttribute('aria-label', kop + ': ' + v.naam + rest + '. Tik voor details.');
+}
+// het bord is 'smal' onder 520 px: dan toont style.css alleen iconen in de vakken en komt de regel hierboven in beeld
+function meetBord() {
+  const b = $('#bord').clientWidth;
+  document.body.classList.toggle('smalbord', b > 0 && b < 520);
+}
+if (window.ResizeObserver) new ResizeObserver(meetBord).observe($('#bord'));
+window.addEventListener('resize', meetBord);
 
 // Veiling: gebeurt er een tijdje niets (geen bod, niemand past), dan rondt het toestel van de spelleider hem af.
 // De klok loopt bij de spelleider. Bij elke wijziging van de veiling staat in de stand hoeveel tellen er nog zijn
@@ -745,7 +934,10 @@ function venster(el, open) {
     fx(el.querySelector('.venster'), 'fx-draai-in', 700);
     const eerst = el.querySelector('button:not([disabled]),select,input,[tabindex]');
     if (eerst) { try { eerst.focus({ preventScroll: true }); } catch (e) {} }
-  } else if (el.terugNaar && el.terugNaar.isConnected) { try { el.terugNaar.focus({ preventScroll: true }); } catch (e) {} }
+  } else {
+    if (el.terugNaar && el.terugNaar.isConnected) { try { el.terugNaar.focus({ preventScroll: true }); } catch (e) {} }
+    if (melding.tekst && melding.bij === el.id) { clearTimeout(melding.t); melding.tekst = ''; melding.bij = null; }      // de melding hoorde bij dit venster
+  }
   plaatsMeldingen();
 }
 // eigen bevestigingsvraag (in plaats van het kale venster van de browser)
@@ -759,7 +951,6 @@ function vraag(tekst, ja, nee) {
     venster(el, true); $('#vraagNee').focus();
   });
 }
-$('#status').onclick = () => melding('');      // een melding die blijft staan kun je wegtikken
 $('#vraagJa').onclick = () => { const el = $('#vraagModal'); if (el.antwoord) el.antwoord(true); };
 $('#vraagNee').onclick = () => { const el = $('#vraagModal'); if (el.antwoord) el.antwoord(false); };
 function sluitBovenste() {
@@ -770,7 +961,7 @@ function sluitBovenste() {
     if (el.classList.contains('hidden')) continue;
     if (id === 'vakModal') openVak = null;
     if (id === 'kaart') { clearTimeout(toonKaart.t); kaartNr++; }
-    if (id === 'nodigModal') { stopScan(); clearInterval(nodigTimer); }
+    if (id === 'nodigModal') { sluitNodig(); return true; }
     venster(el, false); return true;
   }
   return false;
@@ -1047,7 +1238,7 @@ function tekenBezit() {
     }
     return '<div class="bezitrij"><span class="stip" style="background:' + (g ? g.kleur : '#999') + '" aria-hidden="true"></span>'
       + '<div><b>' + v.ico + ' ' + esc(v.naam) + '</b>' + (l ? ' <span aria-hidden="true">' + '●'.repeat(l) + '</span>' : '') + '<small>' + info + '</small></div>'
-      + '<button class="sec" data-vak="' + i + '" aria-label="Details van ' + esc(v.naam) + '" style="padding:.4em .7em">ⓘ</button>'
+      + '<button class="sec info" data-vak="' + i + '" aria-label="Details van ' + esc(v.naam) + '">ⓘ</button>'
       + (kn ? '<div class="knoppen">' + kn + '</div>' : '') + '</div>';
   }).join('');
   const uitleg = !mijn.length ? '' : mag ? (ik.cash < 0 ? 'Je staat ' + geld(-ik.cash) + ' rood. Verkopen levert de helft van de prijs op.' : slingerUitleg() + ' Dan gaat de huur flink omhoog.')
@@ -1093,32 +1284,62 @@ function tekenRegels() {
 }
 
 // ---------------------------------------------------------------- schudden
-let schudAan = false;
+let schudAan = false, schudTest = 0, schudTestT = 0, schudGezien = 0;
+// Een schud is: twee keer kort na elkaar (binnen een tel) een flinke versnelling. De kracht komt uit 'acceleration'
+// (zonder zwaartekracht) als het toestel die geeft, en anders uit het verschil met een voortschrijdend gemiddelde van
+// de meting met zwaartekracht. Van die twee telt de grootste, zodat het op elk toestel werkt.
+const SCHUD_KRACHT = 13, SCHUD_RUST = 7;      // m/s²: boven KRACHT telt als piek, onder RUST is de piek voorbij
 function schudden(vraag) {
   if (schudAan || !window.DeviceMotionEvent) return;
   const luister = () => {
     schudAan = true; $('#bSchud').classList.add('hidden');
-    let vorige = null, tikken = 0, eerste = 0, pauze = 0;
+    let g = null, vorigeT = 0, boven = false, pieken = [], pauze = 0;
     window.addEventListener('devicemotion', e => {
-      const a = e.accelerationIncludingGravity; if (!a || a.x == null) return;
-      const nu = Date.now();
-      if (vorige) {
-        const d = Math.abs(a.x - vorige.x) + Math.abs(a.y - vorige.y) + Math.abs(a.z - vorige.z);
-        if (d > 22) {
-          if (nu - eerste > 900) { eerste = nu; tikken = 0; }
-          if (++tikken >= 3 && nu > pauze) {
-            pauze = nu + 2000; tikken = 0;
-            const cur = V && V.players[V.turn];
-            if (V && V.phase === 'play' && cur.id === me && V.stage === 'roll' && !bezigMetRol) doe({ t: 'roll' });
-          }
+      const nu = Date.now(), a = e.acceleration, z = e.accelerationIncludingGravity;
+      let kracht = null;
+      if (a && a.x != null) kracht = Math.hypot(a.x, a.y || 0, a.z || 0);
+      if (z && z.x != null) {
+        if (!g) g = { x: z.x, y: z.y, z: z.z };
+        else {
+          const f = 1 - Math.exp(-Math.min(500, Math.max(1, nu - vorigeT)) / 300);      // gemiddelde over ongeveer 0,3 tel
+          g.x += (z.x - g.x) * f; g.y += (z.y - g.y) * f; g.z += (z.z - g.z) * f;
         }
+        kracht = Math.max(kracht || 0, Math.hypot(z.x - g.x, z.y - g.y, z.z - g.z));
       }
-      vorige = { x: a.x, y: a.y, z: a.z };
+      vorigeT = nu;
+      if (kracht == null) return;
+      schudGezien = nu;
+      if (kracht > SCHUD_KRACHT) { if (!boven) pieken.push(nu); boven = true; }
+      else if (kracht < SCHUD_RUST) boven = false;
+      pieken = pieken.filter(t => nu - t <= 1000);
+      if (pieken.length >= 2 && nu > pauze) { pauze = nu + 1500; pieken = []; schudHerkend(); }
     });
   };
   if (typeof DeviceMotionEvent.requestPermission === 'function') {
     if (vraag) DeviceMotionEvent.requestPermission().then(r => { if (r === 'granted') luister(); }).catch(() => {});
   } else luister();
+}
+function schudHerkend() {
+  if (schudTest) {      // de proef van "Schudden testen": laat alleen zien dat het werkt, er wordt niet gegooid
+    schudTest = 0; clearTimeout(schudTestT);
+    toast('📳 Schud herkend!', 'Zo gooi je straks de dobbelstenen.', 'plus'); tril([80, 50, 80]); geluid('plus');
+    return;
+  }
+  const cur = V && V.players[V.turn];
+  if (V && V.phase === 'play' && cur.id === me && V.stage === 'roll' && !bezigMetRol) doe({ t: 'roll' });
+}
+function schudProef() {
+  if (!window.DeviceMotionEvent) return toast('Schudden werkt hier niet', 'Dit toestel meet geen beweging. Gooi met de knop.', 'min');
+  schudden(true);
+  const begin = Date.now();
+  schudTest = begin; clearTimeout(schudTestT);
+  toast('📳 Schud nu je telefoon', 'Je hebt tien tellen.');
+  schudTestT = setTimeout(() => {
+    if (!schudTest) return;
+    schudTest = 0;
+    if (schudGezien >= begin) toast('Geen schud herkend', 'Schud wat steviger en probeer het nog eens.', 'min');
+    else toast('Geen beweging gemeten', 'Dit toestel geeft geen beweging door. Gooi met de knop.', 'min');
+  }, 10000);
 }
 
 // ---------------------------------------------------------------- knoppen en start
@@ -1168,7 +1389,11 @@ document.addEventListener('click', async e => {
   if (e.target.closest('[data-sluit]') || e.target.id === 'vakModal') { openVak = null; return venster($('#vakModal'), false); }
   if (e.target.closest('#kaart')) { clearTimeout(toonKaart.t); kaartNr++; return venster($('#kaart'), false); }
   const vak = e.target.closest('.vak,[data-vak]');
-  if (vak) { openVak = +(vak.dataset.vak != null ? vak.dataset.vak : vak.dataset.i); tekenVak(); }
+  if (vak) {
+    openVak = +(vak.dataset.vak != null ? vak.dataset.vak : vak.dataset.i);
+    if (vak.classList.contains('vak') && V && V.phase !== 'lobby') { kijkVak = openVak; tekenVakRegel(V.players.find(p => p.id === me), V.players[V.turn]); }
+    tekenVak();
+  }
 });
 function naamOk() {
   const n = $('#naam').value.trim();
@@ -1177,7 +1402,7 @@ function naamOk() {
 }
 function qrIn(sel, tekst) {
   try { const q = qrcode(0, 'L'); q.addData(tekst); q.make(); $(sel).innerHTML = q.createSvgTag({ cellSize: 2, margin: 4, scalable: true }); }
-  catch (e) { $(sel).innerHTML = ''; }
+  catch (e) { $(sel).innerHTML = '<div class="hint" style="padding:1rem 0">De code kon niet getekend worden. Gebruik de link hieronder.</div>'; }
 }
 // QR-scanner voor de spelleider (antwoord van een speler aan tafel)
 let camStream = null;
@@ -1229,7 +1454,6 @@ $('#bJoin').onclick = async () => {
   if (LOKAAL) return startClient($('#code').value.trim().toUpperCase(), n);
   const knop = $('#bJoin'); knop.disabled = true; knop.textContent = 'Even geduld, je code wordt gemaakt…';
   setTimeout(() => { knop.disabled = false; knop.textContent = 'Meedoen'; }, 15000);
-  await lokaalNetwerk();
   try {
     antwLink = await beantwoord(UITN, n);
     $('#kJoin').classList.add('hidden'); $('#kNaam').classList.add('hidden'); $('#kAntw').classList.remove('hidden');
@@ -1247,11 +1471,17 @@ function nodigStap(n) {
     if (k + 1 === n) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current');
   });
   if (n !== 2) stopScan();
-  clearTimeout(nodigStap.t); $('#nLang').classList.add('hidden');
-  if (n === 3) nodigStap.t = setTimeout(() => $('#nLang').classList.remove('hidden'), 20000);
+  $('#nLang').classList.add('hidden'); $('#nLang').innerHTML = ''; $('#nWacht').classList.remove('hidden');      // de uitleg bij mislukken komt van toonNetHulp
+}
+// Sluit het uitnodigingsvenster. Uitnodigingen waar nog geen antwoord op is blijven geldig (het antwoord kan nog als link
+// binnenkomen), maar de teller voor de maker stopt.
+function sluitNodig() {
+  stopScan(); clearInterval(nodigTimer);
+  stopDiag();
+  venster($('#nodigModal'), false);
 }
 document.addEventListener('click', async e => {
-  if (e.target.closest('[data-sluitnodig]')) { stopScan(); clearInterval(nodigTimer); return venster($('#nodigModal'), false); }
+  if (e.target.closest('[data-sluitnodig]')) return sluitNodig();
   if (e.target.closest('#bNaar2')) { nodigStap(2); return scan(); }
   if (e.target.closest('#bNaar1')) return nodigStap(1);
   if (!e.target.closest('.nodig')) return;
@@ -1261,13 +1491,13 @@ document.addEventListener('click', async e => {
   venster($('#nodigModal'), true);
   // zodra een antwoord is aangenomen (gescand, geplakt of via de link) springt het venster naar stap 3
   Object.values(wachtend).forEach(pc => { if (pc.beantwoord) alBeantwoord.add(pc); });
+  stopDiag();
   clearInterval(nodigTimer);
   nodigTimer = setInterval(() => {
     if ($('#nodigModal').classList.contains('hidden')) return clearInterval(nodigTimer);
     if ($('#nStap3').classList.contains('hidden') && Object.values(wachtend).some(pc => pc.beantwoord && !alBeantwoord.has(pc))) nodigStap(3);
   }, 400);
   try {
-    await lokaalNetwerk();
     nodigLink = await metCamera(nodigUit);
     qrIn('#qr', nodigLink);
     $('#bNaar2').disabled = false;
@@ -1276,6 +1506,7 @@ document.addEventListener('click', async e => {
 $('#bScan').onclick = scan;
 $('#bVerbind').onclick = () => { const t = $('#antwIn').value.trim(); if (t) neemAntwoord(t); };
 $('#bSchud').onclick = () => schudden(true);
+$('#bSchudTest').onclick = schudProef;
 $('#bWa').onclick = () => deel(`Doe mee met ${C.titel}! Open deze link en stuur daarna je antwoord terug:\n${nodigLink}`);
 $('#bKopie').onclick = () => kopieer(nodigLink);
 
@@ -1303,7 +1534,21 @@ if (HASH.startsWith('#a=')) {   // antwoordlink geopend op het toestel van de sp
   localStorage.jubAntwoord = HASH;
   ['#kNaam', '#kNieuw'].forEach(x => $(x).classList.add('hidden')); $('#kDoor').classList.remove('hidden');
 }
-if (!window.DeviceMotionEvent) $('#bSchud').classList.add('hidden');
+if (!window.DeviceMotionEvent) { $('#bSchud').classList.add('hidden'); $('#bSchudTest').classList.add('hidden'); }
+// liggend op een telefoon: de hint "Draai je telefoon rechtop" (style.css toont hem) kun je voor deze sessie wegtikken
+try { if (sessionStorage.jubLiggend) document.body.classList.add('liggend-ok'); } catch (e) {}
+$('#bDraaiOk').onclick = () => { document.body.classList.add('liggend-ok'); try { sessionStorage.jubLiggend = '1'; } catch (e) {} plaatsMeldingen(); };
+// vijf keer tikken op de regel met het versienummer zet de diagnoseregel voor de maker aan of uit
+{ let tikken = [];
+  $('#hSub').addEventListener('click', () => {
+    const nu = Date.now(); tikken = tikken.filter(t => nu - t < 3000); tikken.push(nu);
+    if (tikken.length < 5) return;
+    tikken = []; diagAan = !diagAan;
+    try { sessionStorage.jubDiag = diagAan ? '1' : ''; } catch (e) {}
+    if (!diagAan) { diagVan = null; $('#diag').classList.add('hidden'); }
+    melding(diagAan ? 'Diagnose staat aan. Bij het verbinden zie je onderin een regel voor de maker.' : 'Diagnose staat uit.');
+  }); }
+ruimStandenOp();
 
 // Demo-stand om schermen te bekijken zonder tweede toestel: ?demo=lobby|spel|koop|veiling|ruil|kaart|rood|einde|wacht|kijker|failliet
 const DEMO = QS.get('demo');
