@@ -8,8 +8,8 @@
 <link rel="icon" href="img/icoon-192.png">
 <link rel="apple-touch-icon" href="img/icoon-192.png">
 <title>Het Jubileumspel</title>
-<link rel="stylesheet" href="style.css?v=19">
-<link rel="stylesheet" href="minispel.css?v=19">
+<link rel="stylesheet" href="style.css?v=20">
+<link rel="stylesheet" href="minispel.css?v=20">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 </head>
 <body data-scherm="home">
@@ -78,7 +78,13 @@
   <div class="kaartje">
     <h2 id="lAantal">Spelers</h2>
     <ul class="spelers" id="lSpelers"></ul>
-    <button class="sec nodig hidden">Nodig een speler uit</button>
+    <div id="kamerBlok" class="hidden" style="display:grid;gap:.5rem;text-align:center">
+      <b>Meedoen? Scan deze code met je camera</b>
+      <div id="qrKamer"></div>
+      <div class="hint">Eén code voor iedereen. Niet aan tafel? Stuur de link:</div>
+      <div class="rij"><button class="wa" data-kamerwa>WhatsApp</button><button class="sec" data-kamerkopie>Kopieer link</button></div>
+    </div>
+    <button class="sec nodig hidden" data-tweescans>Nodig een speler uit</button>
     <div id="lInstel"></div>
     <button id="bStart" data-act="start">Start het spel</button>
     <div class="hint midden" id="lWacht" role="status"></div>
@@ -157,6 +163,12 @@
   <div class="kop">Speler uitnodigen</div>
   <div class="in">
     <ol class="stappen" id="nodigStappen" aria-label="Voortgang"><li>Jouw code tonen</li><li>Antwoord scannen</li><li>Verbinden</li></ol>
+    <div id="nStap0" class="hidden" style="display:grid;gap:.5rem;text-align:center">
+      <div>Laat de nieuwe speler deze code scannen met de camera van zijn telefoon. Naam invullen, op Meedoen tikken en hij zit erin.</div>
+      <div id="qrKamer2"></div>
+      <div class="rij"><button class="wa" data-kamerwa>WhatsApp</button><button class="sec" data-kamerkopie>Kopieer link</button></div>
+      <button class="sec nodig" data-tweescans>Lukt scannen niet? Verbind met twee scans</button>
+    </div>
     <div id="nStap1" class="stap">
       <div><b>Stap 1.</b> Laat de nieuwe speler deze code scannen met de camera van zijn telefoon. Hij vult daarna zijn naam in en tikt op Meedoen.</div>
       <div id="qr" aria-live="polite"></div>
@@ -203,11 +215,12 @@ function laadFout() {
 </script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
-<script src="config.js?v=19" onerror="laadFout()"></script>
-<script src="regels.js?v=19" onerror="laadFout()"></script>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="config.js?v=20" onerror="laadFout()"></script>
+<script src="regels.js?v=20" onerror="laadFout()"></script>
 <!-- het minispel en het 3D-bord zijn extra: zonder deze bestanden speelt het spel gewoon door -->
-<script src="minispel.js?v=19"></script>
-<script src="game.js?v=19" onerror="laadFout()"></script>
-<script type="module" src="bord3d.js?v=19"></script>
+<script src="minispel.js?v=20"></script>
+<script src="game.js?v=20" onerror="laadFout()"></script>
+<script type="module" src="bord3d.js?v=20"></script>
 </body>
 </html>

@@ -257,7 +257,8 @@ function startHost(c, naam, oud) {
     zendAllen = st => { const t = JSON.stringify({ state: st }); conns.forEach(k => { if (k.dc.readyState === 'open') k.dc.send(t); }); };
     window.addEventListener('storage', e => { if (e.key === 'jubAntwoord') haalAntwoord(); });
     document.addEventListener('visibilitychange', haalAntwoord);
-    if (oud && oud.players.length > 1) melding('Spel hersteld. Nodig de andere spelers opnieuw uit om ze terug te verbinden.', true);
+    if (oud && oud.players.length > 1) melding('Spel hersteld. De andere spelers verbinden vanzelf opnieuw; lukt dat niet, nodig ze dan opnieuw uit.', true);
+    startMakelaar();
   }
   handel(me, { t: 'join', name: naam });
 }
@@ -345,17 +346,92 @@ function neemBericht(m) {
   if (m.log) neemLogOver(m.log);
   if (m.state) ontvang(m.state);
 }
+// Spelleider: een bericht van een speler, en het wegvallen van een speler (voor beide manieren van verbinden).
+function vanSpeler(k, tekst) {
+  let m = null; try { m = JSON.parse(tekst); } catch (e) {}
+  if (!m || !k.dc) return;
+  k.pid = m.pid;
+  if (m.a && (m.a.t === 'join' || m.a.t === 'kijk')) stuurEditie(k.dc);   // de editie van de spelleider geldt voor iedereen
+  if (m.a && m.a.t === 'kijk') { k.pid = null; try { k.dc.send(JSON.stringify({ state: S })); } catch (e) {} return; }   // tv of meekijker: krijgt de stand, speelt niet mee
+  handel(m.pid, m.a);
+}
+function spelerWeg(k) {
+  const n = conns.indexOf(k); if (n >= 0) conns.splice(n, 1);
+  // dezelfde speler kan al opnieuw verbonden zijn: dan is hij er gewoon nog
+  if (k.pid && !conns.some(x => x.pid === k.pid)) handel(k.pid, { t: 'weg' });
+}
+// ---- Aanmelden met een scan. De spelleider meldt zich onder de spelcode bij de openbare PeerJS-dienst; een speler
+// die de code scant vraagt daar de verbinding aan. De dienst geeft alleen bij het aanmelden de verbindingsgegevens
+// door: het spel zelf loopt daarna rechtstreeks tussen de toestellen. Is de dienst er niet (geen internet), dan
+// blijft de manier met twee scans over.
+const kamerId = c => 'jubileumspel-' + c;
+const kamerLink = () => BASIS + '#k=' + code;
+let makelaar = null, makelaarKlaar = false, makelaarT = 0;
+function startMakelaar() {
+  if (LOKAAL || !isHost || !window.Peer) return;
+  clearTimeout(makelaarT);
+  if (makelaar) { try { makelaar.destroy(); } catch (e) {} }
+  makelaarKlaar = false;
+  const opnieuw = ms => { clearTimeout(makelaarT); makelaarT = setTimeout(startMakelaar, ms); };
+  let p;
+  try { p = makelaar = new Peer(kamerId(code), { config: ICE }); } catch (e) { return opnieuw(15000); }
+  p.on('open', () => { if (p !== makelaar) return; makelaarKlaar = true; tekenKamer(); });
+  p.on('disconnected', () => { if (p !== makelaar) return; makelaarKlaar = false; tekenKamer(); opnieuw(3000); });
+  p.on('error', e => { if (p !== makelaar || (e && e.type === 'peer-unavailable')) return; makelaarKlaar = false; tekenKamer(); opnieuw(8000); });
+  p.on('connection', c => {
+    const k = { pc: c.peerConnection, dc: null, pid: null };
+    c.on('open', () => { k.dc = c.dataChannel; conns.push(k); if (!$('#nodigModal').classList.contains('hidden')) sluitNodig(); melding('Speler verbonden!'); });
+    c.on('data', d => { if (!k.dc) k.dc = c.dataChannel; vanSpeler(k, d); });
+    c.on('close', () => spelerWeg(k));
+    c.on('error', () => {});
+  });
+}
+function tekenKamer() {
+  const blok = $('#kamerBlok'); if (!blok) return;
+  const aan = isHost && !LOKAAL && makelaarKlaar;
+  blok.classList.toggle('hidden', !aan);
+  if (aan && blok.dataset.code !== code) { blok.dataset.code = code; qrIn('#qrKamer', kamerLink()); }
+  document.querySelectorAll('[data-tweescans]').forEach(b => { b.textContent = aan ? 'Lukt scannen niet? Verbind met twee scans' : 'Nodig een speler uit'; });
+}
+// Speler: verbinden via de spelcode. Geeft true als de verbinding er is. Valt de verbinding later weg (de spelleider
+// herlaadt, het wifi hapert), dan probeert de speler het vanzelf opnieuw.
+let kamerPeer = null, kamerPogingen = 0;
+function meedoenViaKamer(kamer, naam) {
+  return new Promise(klaar => {
+    if (!window.Peer) return klaar(false);
+    isHost = false; code = kamer;
+    if (kamerPeer) { try { kamerPeer.destroy(); } catch (e) {} }
+    let af = false, p = null;
+    const eind = ok => { if (af) return; af = true; clearTimeout(t); if (!ok && p) { try { p.destroy(); } catch (e) {} } klaar(ok); };
+    const t = setTimeout(() => eind(false), 20000);
+    try { p = kamerPeer = new Peer({ config: ICE }); } catch (e) { return eind(false); }
+    p.on('error', () => eind(false));
+    p.on('open', () => {
+      const c = p.connect(kamerId(kamer), { reliable: true, serialization: 'raw' });
+      c.on('open', () => {
+        const dc = c.dataChannel;
+        stuur = a => { try { if (dc.readyState === 'open') dc.send(JSON.stringify({ pid: me, a })); } catch (e) {} };
+        stuur(alleenKijken ? { t: 'kijk' } : { t: 'join', name: naam });
+        onthoud('client', naam); kamerPogingen = 0;
+        eind(true);
+      });
+      c.on('data', d => { let m = null; try { m = JSON.parse(d); } catch (e) {} if (m) neemBericht(m); });
+      c.on('close', () => { if (!af) return eind(false); if (p === kamerPeer) kamerWeg(kamer, naam); });
+      c.on('error', () => {});
+    });
+  });
+}
+function kamerWeg(kamer, naam) {
+  if (kamerPogingen++ > 60) return melding('Verbinding verbroken. Scan de code van de spelleider opnieuw.', true);
+  melding('Verbinding kwijt. Opnieuw verbinden…', true);
+  setTimeout(async () => { if (await meedoenViaKamer(kamer, naam)) melding('Weer verbonden!'); else kamerWeg(kamer, naam); }, 3000);
+}
 async function nodigUit() {
   const id = Math.random().toString(36).slice(2, 6);
   const pc = new RTCPeerConnection(ICE), dc = pc.createDataChannel('spel'), k = { pc, dc, pid: null };
   dc.onopen = () => { conns.push(k); delete wachtend[id]; sluitNodig(); melding('Speler verbonden!'); };
-  dc.onmessage = e => {
-    const m = JSON.parse(e.data); k.pid = m.pid;
-    if (m.a && (m.a.t === 'join' || m.a.t === 'kijk')) stuurEditie(dc);   // de editie van de spelleider geldt voor iedereen
-    if (m.a && m.a.t === 'kijk') { k.pid = null; return dc.send(JSON.stringify({ state: S })); }   // tv of meekijker: krijgt de stand, speelt niet mee
-    handel(m.pid, m.a);
-  };
-  dc.onclose = () => { const n = conns.indexOf(k); if (n >= 0) conns.splice(n, 1); if (k.pid) handel(k.pid, { t: 'weg' }); };
+  dc.onmessage = e => vanSpeler(k, e.data);
+  dc.onclose = () => spelerWeg(k);
   bewaak(pc, () => dc.readyState === 'open', 'spelleider');
   await pc.setLocalDescription(await pc.createOffer());
   await iceKlaar(pc);
@@ -1904,6 +1980,7 @@ async function scan() {
 }
 const HASH = location.hash;
 const UITN = HASH.startsWith('#u=') ? HASH.slice(3) : null;
+const KAMER = /^#k=[A-Za-z0-9]{4,8}$/.test(HASH) ? HASH.slice(3).toUpperCase() : null;
 let nodigLink = '', antwLink = '';
 const deel = t => window.open('https://wa.me/?text=' + encodeURIComponent(t), '_blank');
 const kopieer = t => navigator.clipboard.writeText(t).then(() => melding('Gekopieerd!'), () => prompt('Kopieer deze tekst:', t));
@@ -1919,7 +1996,15 @@ $('#bJoin').onclick = async () => {
   const n = naamOk(); if (!n) return;
   schudden(true);
   if (LOKAAL) return startClient($('#code').value.trim().toUpperCase(), n);
-  const knop = $('#bJoin'); knop.disabled = true; knop.textContent = 'Even geduld, je code wordt gemaakt…';
+  const knop = $('#bJoin');
+  if (KAMER) {
+    knop.disabled = true; knop.textContent = 'Verbinden…';
+    const ok = await meedoenViaKamer(KAMER, n);
+    knop.disabled = false; knop.textContent = 'Meedoen';
+    if (!ok) melding('Verbinden lukte niet. Heb je internet? Probeer het opnieuw, of vraag de spelleider om "verbinden met twee scans".', true);
+    return;
+  }
+  knop.disabled = true; knop.textContent = 'Even geduld, je code wordt gemaakt…';
   setTimeout(() => { knop.disabled = false; knop.textContent = 'Meedoen'; }, 15000);
   try {
     antwLink = await beantwoord(UITN, n);
@@ -1952,6 +2037,10 @@ document.addEventListener('click', async e => {
   if (e.target.closest('#bNaar2')) { nodigStap(2); return scan(); }
   if (e.target.closest('#bNaar1')) return nodigStap(1);
   if (!e.target.closest('.nodig')) return;
+  // met de dienst bereikbaar volstaat een code voor iedereen; de twee scans blijven als reserve
+  const een = makelaarKlaar && !e.target.closest('[data-tweescans]');
+  $('#nStap0').classList.toggle('hidden', !een); $('#nodigStappen').classList.toggle('hidden', een);
+  if (een) { [1, 2, 3].forEach(k => $('#nStap' + k).classList.add('hidden')); stopScan(); qrIn('#qrKamer2', kamerLink()); return venster($('#nodigModal'), true); }
   nodigStap(1); $('#bNaar2').disabled = true;
   $('#qr').innerHTML = '<div style="padding:1.5rem 0;text-align:center">De code wordt gemaakt…<br><small>Vraagt je telefoon of de camera gebruikt mag worden? Kies dan Toestaan: die is zo nodig om het antwoord te scannen.</small></div>';
   $('#antwIn').value = '';
@@ -1976,6 +2065,10 @@ $('#bSchud').onclick = () => schudden(true);
 $('#bSchudTest').onclick = schudProef;
 $('#bWa').onclick = () => deel(`Doe mee met ${C.titel}! Open deze link en stuur daarna je antwoord terug:\n${nodigLink}`);
 $('#bKopie').onclick = () => kopieer(nodigLink);
+document.addEventListener('click', e => {
+  if (e.target.closest('[data-kamerwa]')) deel(`Doe mee met ${C.titel}! Open deze link, vul je naam in en tik op Meedoen:\n${kamerLink()}`);
+  if (e.target.closest('[data-kamerkopie]')) kopieer(kamerLink());
+});
 
 function titels() {
   document.title = C.titel;
@@ -1996,6 +2089,7 @@ function pasToe(cfg) {
 titels();
 $('#naam').value = localStorage.jubNaam || '';
 if (LOKAAL) { $('#kJoin').classList.remove('hidden'); $('#code').classList.remove('hidden'); $('#lblJoin').textContent = 'Testcode'; $('#code').value = (QS.get('spel') || '').toUpperCase(); }
+if (KAMER) { $('#kJoin').classList.remove('hidden'); $('#kNieuw').classList.add('hidden'); }
 if (UITN) { $('#kJoin').classList.remove('hidden'); $('#kNieuw').classList.add('hidden'); $('#joinStappen').classList.remove('hidden'); }
 if (HASH.startsWith('#a=')) {   // antwoordlink geopend op het toestel van de spelleider: geef door aan het speltabblad
   localStorage.jubAntwoord = HASH;
@@ -2064,6 +2158,7 @@ const DEMO = QS.get('demo');
     try { oud = JSON.parse(localStorage.getItem('jub-stand-' + c)); } catch (e) {}
     if (oud) startHost(c, n, oud);
   } else if (LOKAAL) startClient(c, n);
+  else if (rol === 'client' && (!KAMER || KAMER === c)) meedoenViaKamer(c, n).then(ok => { if (!ok) kamerWeg(c, n); });
   schudden(false);
 })();
 

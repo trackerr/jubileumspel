@@ -3,9 +3,9 @@
 // wordt meteen actief en gooit de bewaarplaatsen van oudere versies weg. Zo krijgt een toestel nooit een mix van
 // oude en nieuwe bestanden: er wordt alleen in de eigen bewaarplaats gezocht.
 const VOORVOEGSEL = 'jubileumspel-';
-const NAAM = VOORVOEGSEL + 'v19';
+const NAAM = VOORVOEGSEL + 'v20';
 const EIGEN = ['./', 'index.html', 'game.js', 'regels.js', 'minispel.js', 'bord3d.js', 'style.css', 'minispel.css', 'config.js', 'insturen.html', 'maker.html', 'manifest.json', 'icon.svg', 'img/icoon-192.png', 'img/vak/afwas.webp', 'img/vak/atelier.webp', 'img/vak/bakfiets.webp', 'img/vak/ballon.webp', 'img/vak/balzaal.webp', 'img/vak/bibliotheek.webp', 'img/vak/boot.webp', 'img/vak/cadeaupot.webp', 'img/vak/corvee.webp', 'img/vak/daktuin.webp', 'img/vak/dans.webp', 'img/vak/dobbel.webp', 'img/vak/feestzaal.webp', 'img/vak/garage.webp', 'img/vak/geld.webp', 'img/vak/hamer.webp', 'img/vak/hart.webp', 'img/vak/herinnering.webp', 'img/vak/huis.webp', 'img/vak/kantine.webp', 'img/vak/kantoortje.webp', 'img/vak/klok.webp', 'img/vak/koffie.webp', 'img/vak/lot.webp', 'img/vak/magazijn.webp', 'img/vak/microfoon.webp', 'img/vak/p-ballon.webp', 'img/vak/p-glazen.webp', 'img/vak/p-hoed.webp', 'img/vak/p-knaller.webp', 'img/vak/p-ster.webp', 'img/vak/p-taart.webp', 'img/vak/partybus.webp', 'img/vak/paviljoen.webp', 'img/vak/plein.webp', 'img/vak/showroom.webp', 'img/vak/sleutel.webp', 'img/vak/slinger.webp', 'img/vak/start.webp', 'img/vak/sterrenwacht.webp', 'img/vak/taart.webp', 'img/vak/terras.webp', 'img/vak/theater.webp', 'img/vak/trofee.webp', 'img/vak/vergaderzaal.webp', 'img/vak/verrassing.webp', 'img/vak/vuurwerk.webp', 'img/vak/werkplaats.webp', 'img/vak/worst.webp', 'img/vak/zolder.webp'];
-const EXTERN = ['https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js', 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js'];
+const EXTERN = ['https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js', 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js', 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js'];
 // three.js (voor het 3D-bord, vast op versie in bord3d.js) wordt na de eerste keer laden bewaard. De bestanden op jsdelivr
 // veranderen nooit van inhoud, dus daarna komt three.js altijd uit de bewaarplaats: sneller, en ook zonder internet.
 const DRIE = 'https://cdn.jsdelivr.net/npm/three@';
