@@ -401,7 +401,7 @@ function nieuweTests() {
   const straatNa = i => { P(0).pos = (i - 3 + N) % N; gooi('p0', 1, 2); };       // p0 landt op vak i
 
   // tabellen: alles wat het scherm nodig heeft is er, met een plaatje dat bestaat
-  const beeld = [...fs.readFileSync(__dirname + '/maker.html', 'utf8').matchAll(/'([^' ]+)': '([a-z-]+)'/g)].filter(m => fs.existsSync(__dirname + '/img/vak/' + m[2] + '.webp')).map(m => m[1]);
+  const beeld = [...fs.readFileSync(__dirname + '/maker-kern.js', 'utf8').matchAll(/'([^' ]+)': '([a-z-]+)'/g)].filter(m => fs.existsSync(__dirname + '/img/vak/' + m[2] + '.webp')).map(m => m[1]);
   [T.GEBEURTENISSEN, T.TROEVEN].forEach(tab => {
     eis(Object.keys(tab).length >= 8 && Object.keys(tab).length <= 10, 'tabel: 8 tot 10 regels');
     Object.entries(tab).forEach(([id, x]) => eis(x.naam && x.tekst && x.tekst.length <= 90 && beeld.includes(x.ico), `tabel: ${id} heeft naam, korte tekst en bekend plaatje`));

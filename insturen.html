@@ -139,10 +139,18 @@ const o = { whatsapp: String(H.get('w') || org.whatsapp || '').replace(/\D/g, ''
 if (!/^[^\s@,;?&]+@[^\s@,;?&]+\.[^\s@,;?&]+$/.test(o.email)) o.email = '';
 if (o.whatsapp.length < 8) o.whatsapp = '';
 const titel = (H.get('t') || C.titel || 'het jubileumspel').replace(/[<>]/g, '').slice(0, 40);
+// n = voor wie het feest is (nieuwere links); zonder naam blijft het 'de jubilaris'
+const wie = (H.get('n') || '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 30);
 const opslag = { get: k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }, set: (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch (e) {} } };
 
-$('#t').textContent = 'Jouw verhaal voor ' + titel;
-document.title = 'Jouw verhaal voor ' + titel;
+$('#t').textContent = 'Jouw verhaal ' + (wie ? 'over ' + wie : 'voor ' + titel);
+document.title = $('#t').textContent;
+if (wie) {
+  $('#intro').textContent = `We maken een spel voor ${wie}. Ken jij een mooi verhaal, een blunder of een weetje? Schrijf het hier op, of bedenk een quizvraag. De leukste komen in het spel dat we op het feest spelen.`;
+  $('#blokQuiz small').textContent = `Bedenk een vraag over ${wie} met een goed antwoord en een of meer foute. Op het feest raadt iedereen mee.`;
+  $('#qVraag').placeholder = `Bijv. Wat had ${wie} op de eerste werkdag bij zich?`;
+  $('#qFout1').placeholder = 'Bijv. Een cactus';
+}
 $('#naam').value = opslag.get('jubNaam');
 $('#tekst').value = opslag.get('jubConcept');
 if (!o.whatsapp && !o.email) {
@@ -184,7 +192,15 @@ try { const q = JSON.parse(opslag.get('jubConceptQuiz') || '[]'); Q.forEach((id,
 Q.forEach(id => $('#' + id).addEventListener('input', () => { $('#fQuiz').classList.add('hidden'); $('#' + id).classList.remove('mis'); opslag.set('jubConceptQuiz', JSON.stringify(Q.map(x => $('#' + x).value))); }));
 $('#form').addEventListener('submit', e => e.preventDefault());
 
-function quizBericht(n) {
+// Onderaan het bericht staat een link waarmee de organisator de inzending met een tik in de maker zet. Alles staat in de link
+// zelf (achter het #). Wordt het bericht daar te lang van, dan gaat het zonder link: plakken in de maker werkt ook.
+function metLink(tekst, d, max) {
+  const q = new URLSearchParams(); d.forEach(([k, v]) => { if (v) q.append(k, v); });
+  const heel = tekst + '\n\nVoor de organisator, tik om over te nemen:\n' + new URL('maker.html', location.href).href.split('#')[0] + '#inzending&' + q.toString() + '&z=1';
+  return encodeURIComponent(heel).length <= max ? heel : tekst;
+}
+const RUIM = 4000, MAIL = 1900;      // zoveel tekens kunnen WhatsApp en de meeste mailprogramma's aan
+function quizBericht(n, max) {
   const net = id => $('#' + id).value.replace(/\s+/g, ' ').trim(), [vraag, goed, ...fout] = Q.map(net), los = fout.filter(Boolean), alle = [goed, ...los].map(x => x.toLowerCase());
   const mis = !vraag ? ['qVraag', 'Schrijf eerst je vraag.'] : !goed ? ['qGoed', 'Vul het goede antwoord in.'] : !los.length ? ['qFout1', 'Vul minstens een fout antwoord in.'] : new Set(alle).size < alle.length ? ['qFout1', 'Twee antwoorden zijn hetzelfde.'] : null;
   $('#fNaam').classList.toggle('hidden', !!n); $('#naam').classList.toggle('mis', !n);
@@ -192,28 +208,29 @@ function quizBericht(n) {
   $('#fQuiz').textContent = mis ? mis[1] : ''; $('#fQuiz').classList.toggle('hidden', !mis);
   if (!n || mis) { $(n ? '#' + mis[0] : '#naam').focus(); return null; }
   opslag.set('jubNaam', n);
-  return `Inzending voor ${titel}\nVan: ${n}\nSoort: Quizvraag\nWanneer: -\n\nVraag: ${vraag}\nGoed: ${goed}\n${los.map(x => 'Fout: ' + x).join('\n')}`;
+  return metLink(`Inzending voor ${titel}\nVan: ${n}\nSoort: Quizvraag\nWanneer: -\n\nVraag: ${vraag}\nGoed: ${goed}\n${los.map(x => 'Fout: ' + x).join('\n')}`, [['v', n], ['q', vraag], ['g', goed], ...los.map(x => ['f', x])], max);
 }
-function bericht() {
-  if (wat === 'quiz') return quizBericht($('#naam').value.trim());
+function bericht(max = RUIM) {
+  if (wat === 'quiz') return quizBericht($('#naam').value.trim(), max);
   const n = $('#naam').value.trim(), t = $('#tekst').value.trim();
   $('#fNaam').classList.toggle('hidden', !!n); $('#naam').classList.toggle('mis', !n);
   $('#fTekst').classList.toggle('hidden', !!t); $('#tekst').classList.toggle('mis', !t);
   if (!n || !t) { (n ? $('#tekst') : $('#naam')).focus(); return null; }
   opslag.set('jubNaam', n);
-  return `Inzending voor ${titel}\nVan: ${n}\nSoort: ${$('#soort').value}\nWanneer: ${$('#jaar').value.trim() || '-'}\n\n${t}`;
+  const s = $('#soort').value, w = $('#jaar').value.trim();
+  return metLink(`Inzending voor ${titel}\nVan: ${n}\nSoort: ${s}\nWanneer: ${w || '-'}\n\n${t}`, [['v', n], ['s', s], ['w', w], ['t', t]], max);
 }
 function klaar(hoe) {
   const app = hoe === 'wa' ? 'WhatsApp' : 'je mailprogramma';
   $('#klaarTekst').textContent = hoe === 'kopie' ? `Je ${ding()} is gekopieerd, maar nog niet verstuurd.` : `Je ${ding()} staat klaar in ${app}, maar is nog niet verstuurd.`;
   $('#klaarStappen').innerHTML = (hoe === 'kopie'
     ? ['Open WhatsApp of je e-mail en begin een bericht aan de organisator.', 'Houd het tekstvak ingedrukt en kies Plakken.', 'Druk op verzenden.']
-    : [`Ga naar ${app} (die is zojuist geopend).`, o.whatsapp || o.email ? `Je ${ding()} staat er al in. Verander er liever niets aan${wat === 'quiz' ? '' : ' de eerste regels'}.` : 'Kies de organisator als ontvanger.', 'Druk daar op de verzendknop. Pas dan komt het aan.', 'Foto of filmpje erbij? Stuur die daarna in hetzelfde gesprek.']
+    : [`Ga naar ${app} (die is zojuist geopend).`, o.whatsapp || o.email ? `Je ${ding()} staat er al in. Laat de hele tekst staan, ook een link eronder.` : 'Kies de organisator als ontvanger.', 'Druk daar op de verzendknop. Pas dan komt het aan.', 'Foto of filmpje erbij? Stuur die daarna in hetzelfde gesprek.']
   ).map(s => `<li>${s}</li>`).join('');
   $('#form').classList.add('hidden'); $('#klaar').classList.remove('hidden'); $('#klaar').focus(); window.scrollTo(0, 0);
 }
 $('#wa').onclick = () => { const b = bericht(); if (!b) return; window.open('https://wa.me/' + o.whatsapp + '?text=' + encodeURIComponent(b), '_blank', 'noopener'); klaar('wa'); };
-$('#mail').onclick = () => { const b = bericht(); if (!b) return; klaar('mail'); location.href = 'mailto:' + encodeURIComponent(o.email).replace(/%40/g, '@') + '?subject=' + encodeURIComponent('Inzending ' + titel) + '&body=' + encodeURIComponent(b.replace(/\n/g, '\r\n')); };
+$('#mail').onclick = () => { const b = bericht(MAIL); if (!b) return; klaar('mail'); location.href = 'mailto:' + encodeURIComponent(o.email).replace(/%40/g, '@') + '?subject=' + encodeURIComponent('Inzending ' + titel) + '&body=' + encodeURIComponent(b.replace(/\n/g, '\r\n')); };
 $('#kopie').onclick = async () => {
   const b = bericht(); if (!b) return;
   let ok = false;
