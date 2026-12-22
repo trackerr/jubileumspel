@@ -10,8 +10,8 @@ if (!geladen) { if (window.laadFout) window.laadFout(); throw new Error('Het spe
 const PREFIX = 'jubileumspel-v1-';
 const QS = new URLSearchParams(location.search);
 const LOKAAL = QS.has('lokaal');           // testmodus: tabbladen in dezelfde browser, zonder internet
-const KLEUREN = ['#c0182f', '#1a8560', '#d9730a', '#2a5bd8', '#8c2593', '#3a2d3b'];      // ook als --s-1 t/m --s-6 in style.css
-const PIONNEN = ['🎈', '🎂', '🥂', '🎁', '🎉', '🌟'];
+const KLEUREN_STD = ['#c0182f', '#1a8560', '#d9730a', '#2a5bd8', '#8c2593', '#3a2d3b'];
+let KLEUREN = KLEUREN_STD, PIONTEK = null;      // per plaats aan tafel; zetSpelers() neemt ze over uit de editie (veld 'spelers')
 // Eigen plaatjes (img/vak/*.webp) voor de emoji die het spel kent: zo ziet het bord er op elk toestel hetzelfde uit.
 // Een emoji die hier niet staat (bijvoorbeeld zelf gekozen in de maker) wordt gewoon als emoji getoond.
 const BEELD = { '🚀': 'start', '🪜': 'zolder', '📸': 'herinnering', '🔧': 'garage', '🗄️': 'kantoortje', '🚲': 'bakfiets', '☕': 'koffie', '🥪': 'kantine',
@@ -20,8 +20,14 @@ const BEELD = { '🚀': 'start', '🪜': 'zolder', '📸': 'herinnering', '🔧'
   '🔭': 'sterrenwacht', '🎭': 'theater', '🎈': 'ballon', '💃': 'balzaal', '🏆': 'plein', '🎂': 'p-taart', '🥂': 'feestzaal', '🎉': 'p-knaller',
   '🌟': 'p-ster', '🔨': 'hamer', '💰': 'geld', '🌭': 'worst', '🎤': 'microfoon', '🎟️': 'lot', '🎆': 'vuurwerk', '🎶': 'dans', '🎲': 'dobbel',
   '🍰': 'taart', '🔑': 'sleutel', '❤️': 'hart', '🏠': 'huis', '⏰': 'klok', '🎏': 'slinger' };
-function pl(e) { const b = BEELD[e]; return b ? '<img class="pl" src="img/vak/' + b + '.webp" alt="" draggable="false">' : esc(e || ''); }
+function pl(e) { const b = Object.prototype.hasOwnProperty.call(BEELD, e) ? BEELD[e] : ''; return b ? '<img class="pl" src="img/vak/' + b + '.webp" alt="" draggable="false">' : esc(e || ''); }
 const PION = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a4.200 4.200 0 0 0-2.800 7.300C8.400 9.700 8 10.300 8 11h2.200c-.2 3.200-1.300 5.200-3.400 6.800-.5.400-.8.900-.8 1.500V21a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-1.700c0-.6-.3-1.100-.8-1.500-2.100-1.600-3.200-3.600-3.400-6.800H16c0-.700-.4-1.300-1.200-1.700A4.200 4.200 0 0 0 12 2z" fill="currentColor"/></svg>';
+// De pion van plaats k aan tafel. Koos de editie eigen pionnen, dan heeft elke speler zijn eigen tekening; anders is het voor iedereen dezelfde.
+const pionTek = k => (PIONTEK && PIONTEK[k]) || PION;
+function zetSpelers() {
+  const l = Array.isArray(C.spelers) && C.spelers.length === 6 ? C.spelers : null;
+  KLEUREN = l ? l.map(s => s.kleur) : KLEUREN_STD; PIONTEK = l ? l.map(s => BORD.pionSvg(s.pion)) : null;
+}
 const steen = (el, n) => { el.dataset.n = n; };   // de ogen tekent style.css
 
 const opslag = LOKAAL ? sessionStorage : localStorage;   // vast id per apparaat, zodat je na opnieuw verbinden je plek terugkrijgt
@@ -112,7 +118,7 @@ window.addEventListener('resize', plaatsMeldingen);
 const meetBoven = () => { const h = $('#boven').offsetHeight; if (h) document.documentElement.style.setProperty('--boven', h + 'px'); };
 if (window.ResizeObserver) new ResizeObserver(meetBoven).observe($('#boven')); else window.addEventListener('resize', meetBoven);
 document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#status')) melding(''); });      // een melding tik je weg (of met het kruisje)
-function onthoud(rol, naam) { sessionStorage.jubRol = rol; sessionStorage.jubCode = code; sessionStorage.jubNaam = naam; }
+function onthoud(rol, naam) { sessionStorage.jubRol = rol; sessionStorage.jubCode = code; sessionStorage.jubNaam = naam; sessionStorage.jubKijk = rol === 'client' && alleenKijken ? '1' : ''; }
 function vergeet() { delete sessionStorage.jubRol; delete sessionStorage.jubCode; }
 
 // Verbinden zonder tussenstation: de spelleider maakt een uitnodiging met zijn verbindingsgegevens,
@@ -366,26 +372,45 @@ function spelerWeg(k) {
 // blijft de manier met twee scans over.
 const kamerId = c => 'jubileumspel-' + c;
 const kamerLink = () => BASIS + '#k=' + code;
-let makelaar = null, makelaarKlaar = false, makelaarT = 0;
+// de bibliotheek komt van internet; was dat er net niet bij het laden van de pagina, dan halen we hem alsnog op
+function laadPeer() {
+  if (window.Peer) return Promise.resolve(true);
+  const oud = document.querySelector('script[src*="peerjs"]'); if (!oud) return Promise.resolve(false);
+  return new Promise(r => { const s = document.createElement('script'), t = setTimeout(() => r(!!window.Peer), 10000); s.src = oud.src; s.onload = s.onerror = () => { clearTimeout(t); s.remove(); r(!!window.Peer); }; document.head.appendChild(s); });
+}
+let makelaar = null, makelaarKlaar = false, makelaarT = 0, makelaarKeer = 0;
+// Valt alleen de dienst weg (wifi hapert, telefoon sliep), dan meldt de spelleider zich met dezelfde verbinding opnieuw aan. Nooit
+// zomaar een nieuwe maken: daarmee zouden alle spelers die al aan tafel zitten hun verbinding kwijtraken.
 function startMakelaar() {
-  if (LOKAAL || !isHost || !window.Peer) return;
+  if (LOKAAL || !isHost) return;
   clearTimeout(makelaarT);
-  if (makelaar) { try { makelaar.destroy(); } catch (e) {} }
-  makelaarKlaar = false;
-  const opnieuw = ms => { clearTimeout(makelaarT); makelaarT = setTimeout(startMakelaar, ms); };
-  let p;
-  try { p = makelaar = new Peer(kamerId(code), { config: ICE }); } catch (e) { return opnieuw(15000); }
-  p.on('open', () => { if (p !== makelaar) return; makelaarKlaar = true; tekenKamer(); });
-  p.on('disconnected', () => { if (p !== makelaar) return; makelaarKlaar = false; tekenKamer(); opnieuw(3000); });
-  p.on('error', e => { if (p !== makelaar || (e && e.type === 'peer-unavailable')) return; makelaarKlaar = false; tekenKamer(); opnieuw(8000); });
+  const opnieuw = () => { clearTimeout(makelaarT); makelaarT = setTimeout(startMakelaar, Math.min(15000, 1000 * 2 ** Math.min(makelaarKeer++, 4))); };
+  if (!window.Peer) { laadPeer().then(ok => { if (ok) startMakelaar(); else opnieuw(); }); return; }
+  let p = makelaar;
+  if (p && !p.destroyed) {
+    if (p.open) return;
+    if (makelaarKeer % 6 === 5 && !p.disconnected && !conns.length) p.destroy();      // blijft hangen en er zit nog niemand aan: opnieuw beginnen
+    else { if (p.disconnected) try { p.reconnect(); } catch (e) {} return opnieuw(); }      // 'open' zet deze wekker weer uit
+  }
+  try { p = makelaar = new Peer(kamerId(code), { config: ICE }); } catch (e) { return opnieuw(); }
+  const weg = () => { if (p !== makelaar) return; makelaarKlaar = false; tekenKamer(); opnieuw(); };
+  p.on('open', () => { if (p !== makelaar) return; clearTimeout(makelaarT); makelaarKeer = 0; makelaarKlaar = true; tekenKamer(); });
+  p.on('disconnected', weg);
+  p.on('error', e => { if (!p.open && !(e && (e.type === 'peer-unavailable' || e.type === 'webrtc'))) weg(); });
   p.on('connection', c => {
     const k = { pc: c.peerConnection, dc: null, pid: null };
-    c.on('open', () => { k.dc = c.dataChannel; conns.push(k); if (!$('#nodigModal').classList.contains('hidden')) sluitNodig(); melding('Speler verbonden!'); });
-    c.on('data', d => { if (!k.dc) k.dc = c.dataChannel; vanSpeler(k, d); });
+    // het eerste bericht kan er al zijn voor 'open' gemeld wordt: ook dan hoort deze speler er meteen bij
+    const erbij = () => { if (k.dc) return; k.dc = c.dataChannel; conns.push(k); if (!$('#nodigModal').classList.contains('hidden')) sluitNodig(); melding('Speler verbonden!'); };
+    c.on('open', erbij);
+    c.on('data', d => { erbij(); vanSpeler(k, d); });
     c.on('close', () => spelerWeg(k));
     c.on('error', () => {});
   });
+  opnieuw();
 }
+// scherm weer aan of internet terug: niet op de wekker wachten
+const weerOnline = () => { if (document.hidden) return; if (isHost && code && !LOKAAL && !makelaarKlaar) { makelaarKeer = 0; startMakelaar(); } if (kamerWek) kamerWek(); };
+window.addEventListener('online', weerOnline); document.addEventListener('visibilitychange', weerOnline);
 function tekenKamer() {
   const blok = $('#kamerBlok'); if (!blok) return;
   const aan = isHost && !LOKAAL && makelaarKlaar;
@@ -393,39 +418,77 @@ function tekenKamer() {
   if (aan && blok.dataset.code !== code) { blok.dataset.code = code; qrIn('#qrKamer', kamerLink()); }
   document.querySelectorAll('[data-tweescans]').forEach(b => { b.textContent = aan ? 'Lukt scannen niet? Verbind met twee scans' : 'Nodig een speler uit'; });
 }
-// Speler: verbinden via de spelcode. Geeft true als de verbinding er is. Valt de verbinding later weg (de spelleider
-// herlaadt, het wifi hapert), dan probeert de speler het vanzelf opnieuw.
-let kamerPeer = null, kamerPogingen = 0;
-function meedoenViaKamer(kamer, naam) {
+// Speler: verbinden via de spelcode. Dat lukt niet altijd in een keer (de spelleider herlaadt net, het wifi hapert, de dienst is druk),
+// dus het gaat vanzelf een aantal keer opnieuw, met op het scherm wat er gebeurt. Valt de verbinding later weg, dan ook.
+let kamerPeer = null, kamerNr = 0, kamerWek = null;
+// Een poging. Geeft '' als de spelstand binnen is en anders waar het misging: 'stuk' (bibliotheek niet geladen), 'dienst' (geen internet of
+// dienst onbereikbaar), 'weg' (geen spelleider onder deze code) of 'lijn' (spelleider gevonden, maar de toestellen bereiken elkaar niet).
+async function kamerPoging(kamer, naam, nr) {
+  if (!await laadPeer()) return 'stuk';
   return new Promise(klaar => {
-    if (!window.Peer) return klaar(false);
-    isHost = false; code = kamer;
-    if (kamerPeer) { try { kamerPeer.destroy(); } catch (e) {} }
-    let af = false, p = null;
-    const eind = ok => { if (af) return; af = true; clearTimeout(t); if (!ok && p) { try { p.destroy(); } catch (e) {} } klaar(ok); };
-    const t = setTimeout(() => eind(false), 20000);
-    try { p = kamerPeer = new Peer({ config: ICE }); } catch (e) { return eind(false); }
-    p.on('error', () => eind(false));
-    p.on('open', () => {
-      const c = p.connect(kamerId(kamer), { reliable: true, serialization: 'raw' });
+    let af = false, c = null, waar = 'dienst', t = 0, p = kamerPeer;
+    const eind = fout => {
+      if (af) return; af = true; clearTimeout(t); p.off('open', bel); p.off('error', mis);
+      if (fout && c) { if (fout === 'lijn') { const pc = c.peerConnection; if (pc) lokaalNetwerk(pc.localDescription && pc.localDescription.sdp, pc.remoteDescription && pc.remoteDescription.sdp); } try { c.close(); } catch (e) {} }
+      klaar(fout);
+    };
+    const wacht = (ms, fout) => { clearTimeout(t); t = setTimeout(() => eind(fout), ms); };
+    const mis = e => { const s = e && e.type; eind(s === 'peer-unavailable' ? 'weg' : s === 'webrtc' ? 'lijn' : 'dienst'); };
+    const bel = () => {
+      if (af || nr !== kamerNr) return eind('weg');
+      waar = 'lijn'; wacht(14000, 'lijn');
+      c = p.connect(kamerId(kamer), { reliable: true, serialization: 'raw' });
+      if (!c) return eind('dienst');
+      const ditC = c, meld = () => stuur && stuur(alleenKijken ? { t: 'kijk' } : { t: 'join', name: naam });
       c.on('open', () => {
-        const dc = c.dataChannel;
+        if (af || nr !== kamerNr) { try { ditC.close(); } catch (e) {} return; }
+        const dc = ditC.dataChannel;
         stuur = a => { try { if (dc.readyState === 'open') dc.send(JSON.stringify({ pid: me, a })); } catch (e) {} };
-        stuur(alleenKijken ? { t: 'kijk' } : { t: 'join', name: naam });
-        onthoud('client', naam); kamerPogingen = 0;
-        eind(true);
+        meld(); setTimeout(() => { if (!af) meld(); }, 3000);      // nog geen antwoord: een keer opnieuw aanmelden (dat kan geen kwaad)
+        onthoud('client', naam); wacht(8000, 'lijn');
       });
-      c.on('data', d => { let m = null; try { m = JSON.parse(d); } catch (e) {} if (m) neemBericht(m); });
-      c.on('close', () => { if (!af) return eind(false); if (p === kamerPeer) kamerWeg(kamer, naam); });
-      c.on('error', () => {});
-    });
+      c.on('data', d => { let m = null; try { m = JSON.parse(d); } catch (e) {} if (!m || nr !== kamerNr || (af && !ditC.binnen)) return; if (!ditC.binnen) { ditC.binnen = true; eind(''); } neemBericht(m); });
+      c.on('close', () => { if (!af) return eind('lijn'); if (ditC.binnen && nr === kamerNr) kamerVerbind(kamer, naam, true); });
+      c.on('error', () => { if (!af) eind('lijn'); });
+    };
+    if (p && !p.destroyed && p.open) return bel();
+    if (p) { try { p.destroy(); } catch (e) {} }
+    try { p = kamerPeer = new Peer({ config: ICE }); } catch (e) { p = { off() {} }; return eind('dienst'); }
+    wacht(9000, waar); p.on('open', bel); p.on('error', mis);
+    p.on('error', () => {});      // een latere storing bij de dienst raakt de lopende verbinding niet
   });
 }
-function kamerWeg(kamer, naam) {
-  if (kamerPogingen++ > 60) return melding('Verbinding verbroken. Scan de code van de spelleider opnieuw.', true);
-  melding('Verbinding kwijt. Opnieuw verbinden…', true);
-  setTimeout(async () => { if (await meedoenViaKamer(kamer, naam)) melding('Weer verbonden!'); else kamerWeg(kamer, naam); }, 3000);
+const KAMER_ZEG = {
+  weg: 'De spelleider is nog niet te vinden',
+  dienst: 'Er is even geen verbinding met internet',
+  stuk: 'Er is even geen verbinding met internet',
+  lijn: 'De spelleider is gevonden, maar de verbinding komt nog niet tot stand'
+};
+const KAMER_EIND = {
+  weg: 'De spelleider is niet te vinden. Staat het spel bij de spelleider open en is dit de code die nu op zijn scherm staat? Scan hem opnieuw of tik nog eens op Meedoen.',
+  dienst: 'Verbinden lukte niet: dit toestel krijgt geen contact met internet. Zet wifi of mobiele data aan en tik nog eens op Meedoen, of vraag de spelleider om "verbind met twee scans".',
+  lijn: 'De spelleider is gevonden, maar jullie toestellen kunnen elkaar niet bereiken. Ga op dezelfde wifi zitten (geen gastnetwerk, geen VPN) en tik nog eens op Meedoen, of vraag de spelleider om "verbind met twee scans".'
+};
+KAMER_EIND.stuk = KAMER_EIND.dienst;
+// Blijft proberen tot het lukt, het geduld op is of iemand op Stoppen tikt. Geeft true als de speler aan tafel zit.
+const KAMER_RUST = [0, 1, 2, 3, 4, 6, 8, 8];
+async function kamerVerbind(kamer, naam, terug) {
+  const nr = ++kamerNr, keer = terug ? 60 : KAMER_RUST.length; let fout = '';
+  isHost = false; code = kamer;
+  if (terug) melding('Verbinding kwijt. Opnieuw verbinden…', true);
+  for (let k = 0; k < keer; k++) {
+    const rust = terug && !k ? 1.5 : KAMER_RUST[Math.min(k, KAMER_RUST.length - 1)];
+    if (rust) await new Promise(r => { const t = setTimeout(r, rust * 1000); kamerWek = () => { clearTimeout(t); r(); }; });
+    kamerWek = null; if (nr !== kamerNr) return false;
+    if (k || terug) melding((terug ? 'Verbinding kwijt. ' : '') + (fout ? KAMER_ZEG[fout] + '. ' : '') + 'We proberen het vanzelf opnieuw (poging ' + (k + 1) + (terug ? '' : ' van ' + keer) + ')…', true);
+    fout = await kamerPoging(kamer, naam, nr);
+    if (nr !== kamerNr) return false;
+    if (!fout) { if (terug) melding('Weer verbonden!'); else if (k) melding('Gelukt, je bent verbonden!'); return true; }
+  }
+  melding(terug ? 'De verbinding met de spelleider is niet teruggekomen. Ververs deze pagina of scan de code van de spelleider opnieuw.' : KAMER_EIND[fout], true);
+  return false;
 }
+const kamerStop = () => { kamerNr++; if (kamerWek) kamerWek(); if (kamerPeer) { try { kamerPeer.destroy(); } catch (e) {} kamerPeer = null; } melding(''); };
 async function nodigUit() {
   const id = Math.random().toString(36).slice(2, 6);
   const pc = new RTCPeerConnection(ICE), dc = pc.createDataChannel('spel'), k = { pc, dc, pid: null };
@@ -493,6 +556,9 @@ function startClient(c, naam) {   // alleen voor de testmodus (?lokaal)
 // op het bord staat de naam zonder lidwoord (of het veld 'kort' uit de editie); de volledige naam staat in het venster
 const hoofd = t => { t = String(t); return t.charAt(0).toUpperCase() + t.slice(1); };
 const kortNaam = v => String(v.kort || String(v.naam).replace(/^(De|Het|Een) /, ''));
+// Een lang samengesteld woord mag op het platte bord netjes afbreken (Jubileum-plein); zelfde lijst als in bord3d.js. Het streepje verschijnt alleen als het nodig is.
+const STAART = /(?:plein|boot|zaal|wacht|ballon|terras|hoek|theek|kamer|kantoor|box|tuin|bus|fiets|plaats|room|huisje|huis|kelder|feest|school|straat|laan|park|winkel|tent|toren|markt|brug|haven|strand|keuken|gang|zolder|schuur|loods|hal|club|café|molen|kerk|station|dienst|pot|wagen|auto|tje|nering|sing|toernooi|avond|reis|baan|veld)$/i;
+const breekNaam = t => String(t).split(' ').map(w => { const m = w.length > 9 && w.match(STAART); return m && m.index > 3 ? w.slice(0, m.index) + '\u00ad' + m[0] : w; }).join(' ');
 const doe = a => (isHost ? handel(me, a) : stuur && stuur(a));
 
 // Tv-stand: alleen het bord met de spelers ernaast, voor een groot scherm dat iedereen kan zien.
@@ -632,7 +698,7 @@ async function speelAf(was, st) {
 // zodat het spel meteen verder kan als 3D niet laadt of wegvalt.
 let bord = null, bordVan = '', bordBezig = false, bordMis = false;
 const wilPlat = () => QS.has('plat') || localStorage.jubBord === 'plat';
-const bordTekst = () => JSON.stringify([C.titel, C.ondertitel, C.munt, C.groepen, C.vakken, (C.uiterlijk || {}).tafel || 'turkoois']);
+const bordTekst = () => JSON.stringify([C.titel, C.ondertitel, C.munt, C.groepen, C.vakken, C.spelers, (C.uiterlijk || {}).tafel || 'turkoois']);
 async function start3d() {
   if (bord || bordBezig || bordMis || wilPlat() || !window.Bord3D) return tekenBordKeuze();
   bordBezig = true;
@@ -641,7 +707,7 @@ async function start3d() {
     if (!Bord3D.beschikbaar()) throw new Error('geen WebGL');
     const van = bordTekst();
     let laat = false;
-    const maak = Bord3D.maak(vak, { config: C, kleuren: KLEUREN, beeld: e => (BEELD[e] ? 'img/vak/' + BEELD[e] + '.webp' : null), rustig: rustigeWens(), opVak: tikVak,
+    const maak = Bord3D.maak(vak, { config: C, kleuren: KLEUREN, pionnen: Array.isArray(C.spelers) ? C.spelers.map(s => s.pion) : null, beeld: e => (Object.prototype.hasOwnProperty.call(BEELD, e) ? 'img/vak/' + BEELD[e] + '.webp' : null), rustig: rustigeWens(), opVak: tikVak, zicht: () => ($('#veld').clientHeight - 22) / (vak.clientHeight || 1),
       opGeluid: x => geluid(x === 'tik' ? 'steen' : x), opKapot: () => { if (bord) stop3d(true); } });
     maak.then(b => { if (laat) b.ruim(); }).catch(() => {});
     const b = await limiet(maak, 20000);
@@ -920,7 +986,7 @@ function troefMoment(tr, st, nr, was) {
     regel = (st.log || []).slice(-6).filter(r => r.startsWith(begin)).pop(), rest = regel ? regel.slice(begin.length).replace(/^[:\s]+/, '').replace(/^en /, '') : '';
   const raak = was ? troefRaakt(was, st, tr) : null, opMij = !!raak && raak.pid === me;
   if (opMij) { geluid('opjou'); tril([80, 50, 80, 50, 220]); lijst('min', 2400); } else { geluid('troef'); tril(tr.pid === me ? [40, 40, 120] : 40); }
-  return moment('<div class="mo-kop"><span class="tk" style="color:' + KLEUREN[p ? p.k : 0] + '">' + PION + '</span>' + (tr.pid === me ? 'Jij speelt een troef' : esc(p ? p.name : '') + (opMij ? ' speelt een troef op jou!' : ' speelt een troef')) + '</div>'
+  return moment('<div class="mo-kop"><span class="tk" style="color:' + KLEUREN[p ? p.k : 0] + '">' + pionTek(p ? p.k : 0) + '</span>' + (tr.pid === me ? 'Jij speelt een troef' : esc(p ? p.name : '') + (opMij ? ' speelt een troef op jou!' : ' speelt een troef')) + '</div>'
     + troefKaart(tr.id, 'groot') + (opMij || rest ? '<div class="mo-doel">' + esc(opMij ? raak.tekst : hoofd(rest)) + '</div>' : ''), 'troef' + (opMij ? ' opjou' : ''), opMij ? 3400 : tr.pid === me ? 1900 : 2500, nr)
     // op het 3D-bord komt de kaart daarna neer op wie of wat hij raakt; het spel wacht daar niet op
     .then(() => { if (raak && bord && bord.troef && nr === animatieNr) { try { bord.troef(t.ico, raak.vak != null ? { vak: raak.vak } : { pid: raak.pid }); } catch (e) {} } });
@@ -944,7 +1010,7 @@ function plek(i) {
   return [1 + (i - 3 * z), z + 1];
 }
 const kleurVan = id => { const p = V.players.find(q => q.id === id); return p ? KLEUREN[p.k] : '#888'; };
-const pion = p => '<span class="tk" style="color:' + KLEUREN[p.k] + '" aria-hidden="true">' + PION + '</span>';
+const pion = p => '<span class="tk" style="color:' + KLEUREN[p.k] + '" aria-hidden="true">' + pionTek(p.k) + '</span>';
 
 // ---------------------------------------------------------------- weergave: tekenen
 let kasGetoond = {}, bordGetoond = null, potGetoond = null, posGetoond = {}, stageGetoond = '';
@@ -999,18 +1065,19 @@ function teken() {
 
 function tekenPlatBord(cur, spelend) {
   const cellen = $('#cellen'), doelen = kies ? kies.doelen : [];
+  if ($('#bord').dataset.n !== String(N)) $('#bord').dataset.n = N;      // style.css kiest hiermee de rijen en de lettermaten
   if (cellen.children.length !== N) { cellen.innerHTML = C.vakken.map(() => '<div></div>').join(''); getoond.length = 0; }
   C.vakken.forEach((v, i) => {
     const [r, c] = plek(i), o = V.owner[i], l = V.level[i] || 0, eig = o != null ? V.players.find(p => p.id === o) : null;
     const hier = V.players.filter(p => p.pos === i && !p.bankrupt);
-    const toks = hier.map(p => '<span class="tok" data-p="' + p.k + '" style="color:' + KLEUREN[p.k] + '">' + PION + '</span>').join('');
+    const toks = hier.map(p => '<span class="tok" data-p="' + p.k + '" style="color:' + KLEUREN[p.k] + '">' + pionTek(p.k) + '</span>').join('');
     const zeg = v.naam + (v.prijs ? (eig ? ', van ' + eig.name + (l ? ', ' + l + ' ' + C.upgradeNaam + (l > 1 ? 's' : '') : '') : ', te koop voor ' + geld(koopPrijs(V, i))) : '')
       + (hier.length ? '. Hier staat: ' + hier.map(p => p.name).join(', ') : '');
     const html = '<div class="vak t-' + v.type + (i % (N / 4) === 0 ? ' hoek' : '') + (o != null ? ' bezit' : '') + (cur && cur.pos === i && spelend ? ' hier' : '')
       + (kies ? (kies.keus === i ? ' keus' : doelen.includes(i) ? ' keuze' : ' flets') : '') + '"'
       + ' data-i="' + i + '" role="button" tabindex="0" aria-label="' + esc(zeg) + '" style="grid-row:' + r + ';grid-column:' + c + ';' + (v.groep ? '--g:' + C.groepen[v.groep].kleur + ';' : '') + (o != null ? '--o:' + kleurVan(o) : '') + '">'
       + (v.groep ? '<div class="strip"></div>' : '') + (l ? '<div class="lvl" style="--n:' + l + '">' + '●'.repeat(l) + '</div>' : '')
-      + '<div class="ico">' + pl(v.ico) + '</div><div class="nm' + (Math.max(...kortNaam(v).split(/[ -]/).map(w => w.length)) > 11 ? ' lang' : '') + '">' + esc(kortNaam(v)) + '</div>' + (v.prijs ? '<div class="pr">' + geld(koopPrijs(V, i)) + '</div>' : '')
+      + '<div class="ico">' + pl(v.ico) + '</div><div class="nm' + (Math.max(...kortNaam(v).split(/[ -]/).map(w => w.length)) > 11 ? ' lang' : '') + (/ /.test(kortNaam(v)) && kortNaam(v).length > 11 ? ' twee' : '') + '">' + esc(breekNaam(kortNaam(v))) + '</div>' + (v.prijs ? '<div class="pr">' + geld(koopPrijs(V, i)) + '</div>' : v.type === 'bonus' ? '<div class="pr">+' + geld(v.bedrag) + '</div>' : '')
       + '<div class="toks">' + toks + '</div></div>';
     if (getoond[i] !== html) {
       const oud = cellen.children[i], focus = document.activeElement === oud;
@@ -1894,6 +1961,7 @@ function fxReden(e) {
     case 'huur': return (plus ? 'Huur van ' : 'Huur aan ') + ander + (vak ? ' voor ' + vak : '');
     case 'kaart': return ander ? (plus ? 'Kaart: van ' : 'Kaart: aan ') + ander : 'Kaart';
     case 'pot': return plus ? 'Je wint de cadeaupot!' : 'In de cadeaupot';
+    case 'bonus': return 'Van de bank' + (vak ? ': ' + vak : '');
     case 'koop': return (vak || 'Plek') + ' gekocht';
     case 'veiling': return (vak || 'Plek') + ' gewonnen op de veiling';
     case 'ruil': return 'Ruil met ' + ander;
@@ -2052,6 +2120,7 @@ function tekenLobby(ik) {
 }
 
 // ---------------------------------------------------------------- een plek van dichtbij
+const aantalVoertuigen = () => C.vakken.filter(v => v.type === 'special').length;
 function tekenVak() {
   const i = openVak, v = C.vakken[i], o = V.owner[i], ik = V.players.find(p => p.id === me);
   const cur = V.players[V.turn], mijnBeurt = ik && !ik.bankrupt && cur.id === me && V.phase === 'play' && V.stage !== 'buy' && V.stage !== 'veiling' && !V.mini;
@@ -2060,16 +2129,17 @@ function tekenVak() {
   if (v.type === 'straat') {
     const l = V.level[i] || 0, vol = o != null && groepVol(V, i);
     r = '<table>' + [['Huur', v.huur, l === 0 && !vol], ['Met de hele kleur', v.huur * 2, l === 0 && vol],
-      ...C.upgradeFactor.map((f, n) => [`Met ${n + 1} ${C.upgradeNaam}${n ? 's' : ''}`, Math.round(v.huur * f), l === n + 1])]
+      ...C.upgradeFactor.map((f, n) => [`Met ${n + 1} ${esc(C.upgradeNaam)}${n ? 's' : ''}`, Math.round(v.huur * f), l === n + 1])]
       .map(([a, b, nu]) => `<tr class="${nu && o != null ? 'nu' : ''}"><td>${a}</td><td>${geld(b * hk)}</td></tr>`).join('')
-      + `<tr class="los"><td>Prijs per ${C.upgradeNaam}</td><td>${geld(slingerKost(V, i))}</td></tr></table>`;
+      + `<tr class="los"><td>Prijs per ${esc(C.upgradeNaam)}</td><td>${geld(slingerKost(V, i))}</td></tr></table>`;
   } else if (v.type === 'special') {
     const heb = o != null ? C.vakken.filter((w, j) => w.type === 'special' && V.owner[j] === o).length : 0;
-    r = '<table>' + C.specialHuur.map((h, n) => `<tr class="${heb === n + 1 ? 'nu' : ''}"><td>Huur met ${n + 1} voertuig${n ? 'en' : ''}</td><td>${geld(h * hk)}</td></tr>`).join('') + '</table>';
+    r = '<table>' + C.specialHuur.slice(0, aantalVoertuigen()).map((h, n) => `<tr class="${heb === n + 1 ? 'nu' : ''}"><td>Huur met ${n + 1} voertuig${n ? 'en' : ''}</td><td>${geld(h * hk)}</td></tr>`).join('') + '</table>';
   } else r = `<p class="uitlegvak">${{
     start: `Elke keer dat je langskomt krijg je ${geld(C.salaris)}${troevenMee().length ? ' en een troef' : ''}.` + (instelling('steun', 200) > 0 ? ` Wie op dat moment het minst waard is, krijgt ${geld(instelling('steun', 200))} extra.` : ''),
     kaart: 'Trek een kaart en kijk wat er gebeurt.',
     belasting: `Stort ${geld(v.bedrag || 0)} in de cadeaupot.`,
+    bonus: `Wie hier landt, krijgt ${geld(v.bedrag || 0)} van de bank.`,
     pot: `Wie hier landt, wint de hele cadeaupot. Er zit nu ${geld(V.pot || 0)} in.`,
     afwas: 'Hier sta je als je afwasdienst hebt. Alleen op bezoek? Dan ' + (troevenMee().length ? 'ligt er een troef voor je in de keukenla.' : 'is er niets aan de hand.'),
     naarafwas: 'Direct naar de afwasdienst: je slaat een beurt over (of je koopt hem af voor ' + geld(instelling('afkoop', 50)) + ').' }[v.type] || ''}</p>`;
@@ -2160,7 +2230,8 @@ function slingerUitleg() {
 function tekenRegels() {
   const nieuw = true, rondes = V && 'ronde' in V ? V.maxRondes : nieuw ? instelling('maxRondes', 12) : 0;
   const troeven = troevenMee(), gebeurt = gebeurtenissenMee(), minis = minisMee();      // wat uit staat, komt in de uitleg niet voor
-  const up = esc(C.upgradeNaam), start = C.vakken[0], pot = C.vakken.find(v => v.type === 'pot'), afwas = C.vakken[C.afwasVak] || {}, corvee = C.vakken.find(v => v.type === 'naarafwas');
+  const up = esc(C.upgradeNaam), start = C.vakken[0], pot = C.vakken.find(v => v.type === 'pot'), afwas = C.vakken.find(v => v.type === 'afwas') || {}, corvee = C.vakken.find(v => v.type === 'naarafwas'),
+    bussen = aantalVoertuigen(), bonus = C.vakken.filter(v => v.type === 'bonus'), en = l => (l.length > 1 ? l.slice(0, -1).join(', ') + ' en ' + l[l.length - 1] : l.join(''));
   const stukken = [
     ['Doel', rondes > 0 ? 'Koop plekken en vang huur. We spelen ' + rondes + ' rondes. Een ronde is voorbij als iedereen aan de beurt is geweest. Daarna wint wie het meeste waard is: je geld plus wat je plekken en ' + up + 's gekost hebben.' : 'Koop plekken, vang huur en blijf als laatste over. Wie niet meer kan betalen, ligt eruit.'],
     ['Je beurt', 'Gooi de dobbelstenen (tik op de knop of schud je telefoon). Je pion loopt vanzelf. Gooi je dubbel, dan mag je nog een keer. Drie keer dubbel achter elkaar? Dan ga je naar de afwas. Tik op "Beurt klaar" als je niets meer wilt doen. Valt er niets meer te doen, dan geeft het spel de beurt na een paar tellen zelf door; tik op het scherm als je toch nog wilt nadenken.'],
@@ -2169,8 +2240,10 @@ function tekenRegels() {
     ['Veiling', 'Iedereen mag bieden, in stappen van ' + (typeof BIEDSTAPPEN === 'undefined' ? [10, 50, 100] : BIEDSTAPPEN).slice(0, -1).join(', ') + ' of ' + (typeof BIEDSTAPPEN === 'undefined' ? 100 : BIEDSTAPPEN[BIEDSTAPPEN.length - 1]) + '. Wie niet meer wil, tikt op "Ik pas". De hoogste bieder krijgt de plek. Biedt niemand, dan blijft de plek vrij. Gebeurt er ' + veilDuur() + ' tellen niets, dan is de veiling voorbij.'],
     ['Huur', 'Kom je op een plek van iemand anders, dan betaal je huur. Dat gaat vanzelf. Heeft iemand alle plekken van één kleur, dan is de huur daar dubbel.' + (!nieuw ? '' : rondes > 0 ? (instelling('finaleHuur', 3) > 1 ? ' In de laatste ronde telt alle huur ' + instelling('finaleHuur', 3) + ' keer: dan kan er nog van alles gebeuren.' : '') : (instelling('duurderPer', 8) > 0 ? ' Het feest wordt steeds duurder: om de ' + instelling('duurderPer', 8) + ' rondes gaat de huur omhoog, naar ' + [1, 2, 3, 4].map(k => keerHuur({ phase: 'play', maxRondes: 0, ronde: 1 + k * instelling('duurderPer', 8) })).join(', ') + ' keer de gewone huur, en zo door.' : ''))],
     ['' + up.charAt(0).toUpperCase() + up.slice(1) + 's', slingerUitleg() + ' Dat doe je in je eigen beurt, hoogstens 4 per plek. De huur wordt dan ' + (C.upgradeFactor || []).join(', ') + ' keer zo hoog bij 1, 2, 3 en 4 ' + up + 's. Ophangen doe je via Bezit of door op het vak te tikken.'],
-    ['Voertuigen', 'De grijze vakken zijn voertuigen. Hoe meer voertuigen je hebt, hoe hoger de huur: ' + (C.specialHuur || []).map(geld).join(', ') + ' bij 1, 2, 3 en 4 voertuigen.'],
+    // wat er op dit bord niet ligt, hoeft ook niet uitgelegd te worden
+    ...(!bussen ? [] : [['Voertuigen', 'De grijze vakken zijn voertuigen. ' + (bussen === 1 ? 'De huur is ' + geld(C.specialHuur[0]) + '.' : 'Hoe meer voertuigen je hebt, hoe hoger de huur: ' + C.specialHuur.slice(0, bussen).map(geld).join(', ') + ' bij ' + en([1, 2, 3, 4].slice(0, bussen)) + ' voertuigen.')]]),
     ['Cadeaupot', 'Boetes en bijdragen gaan in de cadeaupot. Wie op ' + esc(pot ? pot.naam : 'het feestvak') + ' komt, wint alles wat erin zit.'],
+    ...(!bonus.length ? [] : [['Geld van de bank', 'Op ' + en([...new Set(bonus.map(v => esc(v.naam) + ' krijg je ' + geld(v.bedrag)))]) + '.']]),
     ['Afwasdienst', 'Kom je op ' + esc(corvee ? corvee.naam : 'het corvee-vak') + ' of trek je een afwaskaart, dan ga je naar ' + esc(afwas.naam || 'de afwas') + ' en sla je één beurt over.' + (nieuw ? ' Je kunt de afwas afkopen voor ' + geld(instelling('afkoop', 50)) + ' in de cadeaupot.' : '') + ' Kom je daar gewoon langs, dan is er niets aan de hand.'],
     ...(!troeven.length ? [] : [['Troeven', 'Iedereen begint met één troef; je kunt er hoogstens ' + (typeof MAX_TROEF === 'number' ? MAX_TROEF : 3) + ' op zak hebben. Je krijgt er een bij als je langs ' + esc(start.naam) + ' komt, thuiskomt op je eigen plek, even bij de afwas kijkt, ' + (minis.length && instelling('miniElke', 2) > 0 ? 'een minispel wint, ' : '') + 'of door een kaart. Je mag één troef per beurt spelen: tik op het kaartje in je hand. Sommige speel je voor je worp, andere erna. Dit zijn ze: ' + troeven.map(id => TROEVEN[id]).map(t => '<b>' + esc(t.naam) + '</b>: ' + esc(t.tekst)).join(' ')]]),
     ...(!gebeurt.length ? [] : [['Gebeurtenissen', 'Vanaf ronde 2 is er ' + (gebeurt.length === 1 ? 'om de ronde' : gebeurt.length < Object.keys(GEBEURTENISSEN).length ? 'bijna elke ronde' : 'elke ronde') + ' iets bijzonders. Je ziet het bij het begin van de ronde en daarna bovenin je scherm.' + ' Dit kan er gebeuren: ' + gebeurt.map(id => GEBEURTENISSEN[id]).map(g => '<b>' + esc(g.naam) + '</b>: ' + esc(g.tekst)).join(' ')]]),
@@ -2359,17 +2432,21 @@ $('#bNieuw').onclick = () => {
   const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   startHost(Array.from({ length: 5 }, () => abc[Math.floor(Math.random() * abc.length)]).join(''), n);
 };
-$('#bKijk').onclick = () => { alleenKijken = true; if (!$('#naam').value.trim()) $('#naam').value = 'Tv'; tvStand(true); $('#bJoin').onclick(); };
-$('#bJoin').onclick = async () => {
+$('#bKijk').onclick = () => { if (!$('#naam').value.trim()) $('#naam').value = 'Tv'; tvStand(true); meedoen(true); };
+$('#bJoin').onclick = () => { if (alleenKijken) tvStand(false); meedoen(false); };
+$('#bJoinStop').onclick = kamerStop;
+async function meedoen(kijken) {
+  alleenKijken = kijken;
   const n = naamOk(); if (!n) return;
   schudden(true);
   if (LOKAAL) return startClient($('#code').value.trim().toUpperCase(), n);
   const knop = $('#bJoin');
   if (KAMER) {
-    knop.disabled = true; knop.textContent = 'Verbinden…';
-    const ok = await meedoenViaKamer(KAMER, n);
-    knop.disabled = false; knop.textContent = 'Meedoen';
-    if (!ok) melding('Verbinden lukte niet. Heb je internet? Probeer het opnieuw, of vraag de spelleider om "verbinden met twee scans".', true);
+    const bezig = aan => { knop.disabled = $('#bKijk').disabled = aan; knop.textContent = aan ? 'Verbinden met de spelleider…' : 'Meedoen'; $('#bJoinStop').classList.toggle('hidden', !aan); };
+    bezig(true);
+    const ok = await kamerVerbind(KAMER, n);
+    bezig(false);
+    if (!ok && alleenKijken) { alleenKijken = false; tvStand(false); }
     return;
   }
   knop.disabled = true; knop.textContent = 'Even geduld, je code wordt gemaakt…';
@@ -2439,6 +2516,9 @@ document.addEventListener('click', e => {
 });
 
 function titels() {
+  zetSpelers();
+  // een heel lang woord in de titel wordt kleiner geschreven in plaats van afgebroken
+  document.documentElement.style.setProperty('--woord', Math.max(0.44, Math.min(1, 13 / Math.max(1, ...String(C.titel || '').split(/[\s-]+/).map(w => w.length)))));
   document.title = C.titel;
   ['#hTitel', '#lTitel', '#mTitel'].forEach(s => { $(s).textContent = C.titel; });
   $('#hSub').textContent = $('#mSub').textContent = C.ondertitel;
@@ -2458,17 +2538,26 @@ function aankleding() {
     vak.classList.toggle('hidden', !foto && !woord);
   });
 }
+// Er ligt een ander bord: alles wat over de oude vakken onthouden was, telt niet meer.
+function nieuwBord() {
+  getoond.length = 0; bordGetoond = null; posGetoond = {}; openVak = null; ruilKeus = null; koopNu = null;
+  if (kies) stopKiezen(true);
+  $('#cellen').textContent = '';
+}
 // speler neemt de editie van de spelleider over
 function pasToe(cfg) {
-  if (!cfg || !Array.isArray(cfg.vakken) || cfg.vakken.length !== N || !cfg.kaarten) return;
-  const s = schoon(cfg);
-  Object.keys(C).forEach(k => { delete C[k]; });
-  Object.assign(C, s);
+  if (!cfg || !Array.isArray(cfg.vakken) || !cfg.kaarten) return;
+  const was = bordTekst();
+  zetEditie(cfg);
+  if (bordFout.length) melding('Het bord van de spelleider kwam niet goed over. Vraag de spelleider om het spel op beide toestellen te verversen.', true);
+  if (was !== bordTekst()) nieuwBord();
   titels();
   // het 3D-bord heeft de namen en plaatjes in zijn vakken staan: bij een andere editie wordt het opnieuw gemaakt
   if (bord && bordVan !== bordTekst()) { const b = bord; bord = null; document.body.classList.remove('d3'); try { b.ruim(); } catch (e) {} $('#tafel').textContent = ''; start3d(); }
 }
 titels();
+// het bord uit de maker klopte niet: zeg het, en speel gewoon op het standaardbord
+if (bordFout.length && !KAMER && !UITN) melding('Het bord uit de maker klopt nog niet, dus het gewone bord ligt klaar. ' + bordFout[0].tekst + (bordFout.length > 1 ? ' (en nog ' + (bordFout.length - 1) + ')' : ''), true);
 $('#naam').value = localStorage.jubNaam || '';
 document.body.classList.toggle('gast', !!(KAMER || UITN));
 const naamErin = () => document.body.classList.toggle('naam-ok', !!$('#naam').value.trim());
@@ -2499,27 +2588,37 @@ ruimStandenOp();
 
 // Demo-stand om schermen te bekijken zonder tweede toestel:
 // ?demo=lobby|spel|koop|veiling|ruil|kaart|rood|einde|wacht|kijker|failliet|mini|troef|gespeeld|gebeurtenis
+// &bord=24|32|40 legt het voorbeeldbord van die grootte neer.
 // Bij mini kan &soort=quiz|kaarsjes|stop|onthoud|ballon (en &uitslag), bij troef &id=een troef, bij gebeurtenis &id=een gebeurtenis.
 const DEMO = QS.get('demo');
 (function demo() {
   if (!DEMO) return;
+  const bn = +QS.get('bord'); if (BORD.GROOTTES.includes(bn) && bn !== N) { zetEditie(Object.assign({}, C, BORD.voorstel(bn), { kaarten: BASIS_EDITIE.kaarten })); titels(); }
+  // op een ander bord dan dat van 32 liggen de plekken ergens anders: neem dan de eerste vrije plek van dezelfde soort
+  const PL = {}, plekNr = (i, soort = 'straat') => {
+    if (PL[i] != null) return PL[i];
+    if (N === 32 && C.vakken[i] && C.vakken[i].type === soort) return (PL[i] = i);
+    const al = Object.values(PL), start = Math.round(i / 32 * N), rij = C.vakken.map((v, j) => (start + j) % N), goed = rij.find(j => C.vakken[j].type === soort && !al.includes(j));
+    return (PL[i] = goed != null ? goed : rij.find(j => C.vakken[j].prijs && !al.includes(j)));
+  };
+  [1, 3, 4, 6, 7, 10, 12, 22, 27, 29, 31, 9].forEach(i => plekNr(i)); [13, 21, 28].forEach(i => plekNr(i, 'special'));
   isHost = true; code = 'DEMO1'; S = nieuweStand(me); S.code = code;
-  ['Anna', 'Bob', 'Chris', 'Dana', 'Emma', 'Freek'].slice(0, Math.max(2, Math.min(6, +QS.get('n') || 4))).forEach((n, i) => S.players.push({ id: i ? 'd' + i : me, name: n, k: i, pos: [5, 12, 20, 27, 2, 16][i], cash: [1240, 860, 310, 1975, 640, 1105][i], skip: i === 3 ? 1 : 0, bankrupt: false, on: i !== 2, troef: [['taxi'], ['stuur', 'graai'], ['nogeen'], [], ['feest'], ['corvee']][i] }));
+  ['Anna', 'Bob', 'Chris', 'Dana', 'Emma', 'Freek'].slice(0, Math.max(2, Math.min(6, +QS.get('n') || 4))).forEach((n, i) => S.players.push({ id: i ? 'd' + i : me, name: n, k: i, pos: Math.round([5, 12, 20, 27, 2, 16][i] / 32 * N), cash: [1240, 860, 310, 1975, 640, 1105][i], skip: i === 3 ? 1 : 0, bankrupt: false, on: i !== 2, troef: [['taxi'], ['stuur', 'graai'], ['nogeen'], [], ['feest'], ['corvee']][i] }));
   if (DEMO === 'lobby') return sync();
   S.phase = 'play'; S.pot = 150; S.dice = [3, 5]; S.rollSeq = 6; S.miniSeq = 1;
-  [1, 3, 4].forEach(v => { S.owner[v] = me; }); S.level[1] = 2; S.level[3] = 1; S.level[4] = 4;
-  [6, 7, 13, 21].forEach(v => { S.owner[v] = 'd1'; }); if (S.players[2]) [10, 12, 22].forEach(v => { S.owner[v] = 'd2'; }); if (S.players[3]) [27, 29, 31, 28].forEach(v => { S.owner[v] = 'd3'; });
+  [1, 3, 4].map(i => plekNr(i)).forEach((v, n) => { S.owner[v] = me; S.level[v] = [2, 1, 4][n]; });
+  [6, 7, 13, 21].map(i => plekNr(i)).forEach(v => { S.owner[v] = 'd1'; }); if (S.players[2]) [10, 12, 22].map(i => plekNr(i)).forEach(v => { S.owner[v] = 'd2'; }); if (S.players[3]) [27, 29, 31, 28].map(i => plekNr(i)).forEach(v => { S.owner[v] = 'd3'; });
   S.log = ['Het spel begint! Anna mag gooien', 'Anna gooit 2 + 3', 'Anna koopt De Bakfiets voor €150', 'Bob gooit 6 + 6 (dubbel!)', 'Bob betaalt €16 huur aan Chris (Het Magazijn)', 'Dana moet naar de afwasdienst en slaat een beurt over'];
   S.stage = DEMO === 'koop' ? 'buy' : DEMO === 'rood' ? 'done' : 'roll';
   const straks = (f, ms) => setTimeout(() => { f(); sync(); }, ms || (window.Bord3D ? 2500 : 900));
-  if (DEMO === 'koop') S.players[0].pos = 9;
+  if (DEMO === 'koop') S.players[0].pos = plekNr(9);
   if (DEMO === 'rood') S.players[0].cash = -120;
-  if (DEMO === 'veiling') { S.auction = { i: 9, bid: 60, leader: 'd1', uit: ['d3'] }; S.stage = 'veiling'; }
-  if (DEMO === 'ruil') { S.turn = 1; S.trade = { from: 'd1', to: me, give: [6], get: [10], mg: 50, mv: 0 }; S.owner[10] = me; }
+  if (DEMO === 'veiling') { S.auction = { i: plekNr(9), bid: 60, leader: 'd1', uit: ['d3'] }; S.stage = 'veiling'; }
+  if (DEMO === 'ruil') { S.turn = 1; S.trade = { from: 'd1', to: me, give: [plekNr(6)], get: [plekNr(10)], mg: 50, mv: 0 }; S.owner[plekNr(10)] = me; }
   if (DEMO === 'einde') { S.players[0].cash = 4000; S.phase = 'end'; S.winner = 'Anna'; }
-  if (DEMO === 'wacht') { S.turn = 1; S.stage = 'buy'; S.players[1].pos = 9; }
-  if (DEMO === 'kijker') { S.players[0].id = 'd0'; [1, 3, 4].forEach(v => { S.owner[v] = 'd0'; }); }
-  if (DEMO === 'failliet') { S.players[0].bankrupt = true; S.players[0].cash = 0; [1, 3, 4].forEach(v => { delete S.owner[v]; delete S.level[v]; }); S.turn = 1; }
+  if (DEMO === 'wacht') { S.turn = 1; S.stage = 'buy'; S.players[1].pos = plekNr(9); }
+  if (DEMO === 'kijker') { S.players[0].id = 'd0'; [1, 3, 4].map(i => plekNr(i)).forEach(v => { S.owner[v] = 'd0'; }); }
+  if (DEMO === 'failliet') { S.players[0].bankrupt = true; S.players[0].cash = 0; [1, 3, 4].map(i => plekNr(i)).forEach(v => { delete S.owner[v]; delete S.level[v]; }); S.turn = 1; }
   if (DEMO === 'mini') {
     const soort = QS.get('soort') || 'kaarsjes', q = (C.quiz || [])[0] || { vraag: 'Hoeveel jaar is een lustrum?', opties: ['Vijf', 'Tien'], goed: 0 };
     S.ronde = 2; S.stage = 'mini';
@@ -2542,9 +2641,11 @@ const DEMO = QS.get('demo');
   if (rol === 'host') {
     let oud = null;
     try { oud = JSON.parse(localStorage.getItem('jub-stand-' + c)); } catch (e) {}
-    if (oud) startHost(c, n, oud);
+    // het bord is intussen in de maker veranderd: op die plek valt niet verder te spelen. De tafel blijft staan, het spel begint opnieuw
+    if (oud && pastOpBord(oud)) startHost(c, n, oud);
+    else if (oud) { startHost(c, n); melding('Het bord is veranderd, dus het bewaarde spel kan niet verder. Jullie beginnen opnieuw; de anderen komen vanzelf weer aan tafel.', true); }
   } else if (LOKAAL) startClient(c, n);
-  else if (rol === 'client' && (!KAMER || KAMER === c)) meedoenViaKamer(c, n).then(ok => { if (!ok) kamerWeg(c, n); });
+  else if (rol === 'client' && (!KAMER || KAMER === c)) { alleenKijken = !!sessionStorage.jubKijk; kamerVerbind(c, n, true); }
   schudden(false);
 })();
 

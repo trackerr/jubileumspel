@@ -10,9 +10,9 @@
 <title>Het Jubileumspel</title>
 <!-- de tafelkleur van een eigen editie meteen goed, nog voor de rest geladen is (game.js zet hem daarna definitief) -->
 <script>try{document.documentElement.dataset.tafel=(/"tafel":"(nachtblauw|bosgroen|pruim)"/.exec(localStorage.jubEditie||'')||[0,'turkoois'])[1]}catch(e){}</script>
-<link rel="stylesheet" href="style.css?v=24">
-<link rel="stylesheet" href="minispel.css?v=24">
-<link rel="stylesheet" href="fx.css?v=24">
+<link rel="stylesheet" href="style.css?v=25">
+<link rel="stylesheet" href="minispel.css?v=25">
+<link rel="stylesheet" href="fx.css?v=25">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 </head>
 <body data-scherm="home">
@@ -47,6 +47,7 @@
     <label id="lblJoin">Je bent uitgenodigd voor een spel. Vul hierboven je naam in en tik op Meedoen.</label>
     <input id="code" class="hidden" maxlength="5" autocapitalize="characters" autocomplete="off" placeholder="CODE">
     <button id="bJoin">Meedoen</button>
+    <button id="bJoinStop" class="sec hidden">Stoppen met verbinden</button>
     <button id="bKijk" class="sec">Alleen meekijken (bord op tv)</button>
   </div>
   <div class="kaartje" id="kNieuw">
@@ -228,11 +229,12 @@ function laadFout() {
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
-<script src="config.js?v=24" onerror="laadFout()"></script>
-<script src="regels.js?v=24" onerror="laadFout()"></script>
+<script src="config.js?v=25" onerror="laadFout()"></script>
+<script src="bordregels.js?v=25" onerror="laadFout()"></script>
+<script src="regels.js?v=25" onerror="laadFout()"></script>
 <!-- het minispel en het 3D-bord zijn extra: zonder deze bestanden speelt het spel gewoon door -->
-<script src="minispel.js?v=24"></script>
-<script src="game.js?v=24" onerror="laadFout()"></script>
-<script type="module" src="bord3d.js?v=24"></script>
+<script src="minispel.js?v=25"></script>
+<script src="game.js?v=25" onerror="laadFout()"></script>
+<script type="module" src="bord3d.js?v=25"></script>
 </body>
 </html>

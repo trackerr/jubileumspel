@@ -2,7 +2,8 @@
 // meldt Bord3D.beschikbaar() 'nee' en gebruikt het spel gewoon het platte bord.
 //
 // Bord3D.maak(container, { config, kleuren, beeld, rustig, opVak }) -> Promise<bord>
-//   extra (mag, hoeft niet): opGeluid(soort) met 'dobbel' | 'tik' | 'stap' | 'vlieg' | 'land'; opKapot() als het beeld wegvalt en niet terugkomt.
+//   extra (mag, hoeft niet): pionnen: 6 namen uit PIONNEN (bordregels.js); zicht() = welk deel van de hoogte vrij is van knoppen;
+//   opGeluid(soort) met 'dobbel' | 'tik' | 'stap' | 'vlieg' | 'land'; opKapot() als het beeld wegvalt en niet terugkomt.
 // bord: zetStand, rol, loop, spring, kijk, markeer, feest, stop, ruim (en meting() om de belasting te bekijken).
 // Aandacht trekken gaat grotendeels vanzelf, uit de stand: wie aan de beurt is staat in een lichtkring en springt op, een vak dat te koop is
 // licht op, een nieuwe eigenaar of slinger geeft een golf en snippers, langs Start vliegen er muntjes, in de laatste ronde lopen de lampjes.
@@ -32,7 +33,7 @@ const TAFELS = {
   bosgroen: { petrol: '#275f41', kleed: '#3f9466', kleed2: '#317c53', schaduw: '#13351f', achter: '#2f774f' },
   pruim: { petrol: '#693168', kleed: '#a55fa2', kleed2: '#8d4a8b', schaduw: '#3c193b', achter: '#83427f' }
 };
-const TINT = { start: '#ffe07a', afwas: '#c3eafa', pot: '#e0d0f8', naarafwas: '#ffc9c0', belasting: '#ffc9c0', special: '#cdebe6', herinnering: '#ffe0da', verrassing: '#d6f0fb' };
+const TINT = { start: '#ffe07a', afwas: '#c3eafa', pot: '#e0d0f8', naarafwas: '#ffc9c0', belasting: '#ffc9c0', bonus: '#cfeecb', special: '#cdebe6', herinnering: '#ffe0da', verrassing: '#d6f0fb' };
 const FEEST = [K.zalm, K.letop, K.salie, K.blauw, K.lila, '#f76c90'];
 // ---------------------------------------------------------------- maten van het bord (1 = ongeveer een pionnetje en een half)
 // Er zijn twee indelingen: op een rechtop gehouden telefoon hoge, smalle vakken; op tv en laptop brede, lage vakken. Zo wordt een naam op allebei
@@ -43,6 +44,18 @@ const MATEN = {
   rechtop: { RB: 1.25, RD: 2.02, ZB: 1.66, ZD: 1.78, rij: { pad: 0.84, s: 1, strook: 0.31 }, zij: { pad: 0.8, s: 0.79, strook: 0.29 }, hoek: { pad: 0.78, s: 0.9, naam: 0.42 }, taart: 1, plein: { x: 0, bx: 2.75, bz: 1.8 }, el: 1.2 },
   liggend: { RB: 1.5, RD: 1.96, ZB: 2.16, ZD: 1.36, rij: { pad: 0.86, s: 1.08, strook: 0.32 }, zij: { naast: 0.92, s: 0.92, strook: 0.34 }, hoek: { pad: 0.9, s: 1.14, naam: 0.44 }, taart: 0.84, plein: { x: 0, bx: 3.1, bz: 1.32 }, el: 1.08 }
 };
+// Dit is voor 32 vakken. Het bord zelf blijft bij elke grootte (bijna) even groot; met 24 vakken worden de vakken ruimer, met 40 smaller.
+const ANDERS = {
+  rechtop: {
+    24: { RB: 1.7, RD: 2.2, ZB: 1.8, ZD: 2.4, rij: { pad: 0.98, s: 1.18, strook: 0.36 }, zij: { pad: 1.12, s: 1.12, strook: 0.36 }, hoek: { pad: 0.9, s: 1.05, naam: 0.46 }, taart: 0.96, plein: { x: 0, bx: 2.75, bz: 1.6 } },
+    40: { RB: 1.03, RD: 2.18, ZB: 1.66, ZD: 1.45, rij: { pad: 0.62, s: 0.78, strook: 0.32, staand: true }, zij: { pad: 0.6, s: 0.64, strook: 0.29 }, hoek: { pad: 0.86, s: 0.94, naam: 0.44 } }
+  },
+  liggend: {
+    24: { RB: 2, RD: 2.1, ZB: 2.52, ZD: 1.86, rij: { pad: 0.94, s: 1.2, strook: 0.38 }, zij: { naast: 0.98, s: 1.02, strook: 0.42 }, hoek: { pad: 0.98, s: 1.24, naam: 0.48 } },
+    40: { RB: 1.2, RD: 2, ZB: 2.12, ZD: 1.12, rij: { pad: 0.8, s: 0.94, strook: 0.32 }, zij: { naast: 0.84, s: 0.78, strook: 0.32 }, hoek: { pad: 0.9, s: 1.12, naam: 0.44 } }
+  }
+};
+const maten = (vorm, n) => Object.assign({}, MATEN[vorm], ANDERS[vorm][n]);
 const Y0 = 0.16, TOP = 0.27;    // bovenkant van de plank en van de tegels
 const STOEP = 0.64;             // het pad waar de pionnen staan: steeds aan de voorkant van een vak, zodat een pion geen naam bedekt
 const OPPAD = 0.212;            // hoogte van het stoepje
@@ -234,7 +247,7 @@ const GEBOUW = {
 };
 // welke tekening (img/vak/<naam>.webp) hoort bij welk gebouwtje, voor zover de naam anders is
 const OOKALS = { 'p-taart': 'taart', 'p-glazen': 'feestzaal', 'p-knaller': 'knaller', 'p-ster': 'ster', 'p-ballon': 'ballon', 'p-hoed': 'paviljoen' };
-const SOORT = { start: 'start', kaart: 'verrassing', afwas: 'afwas', naarafwas: 'corvee', pot: 'feestzaal', belasting: 'cadeaupot', special: 'partybus', straat: 'huis' };
+const SOORT = { start: 'start', kaart: 'verrassing', afwas: 'afwas', naarafwas: 'corvee', pot: 'feestzaal', belasting: 'cadeaupot', bonus: 'geld', special: 'partybus', straat: 'huis' };
 function ster(k, r, x, y, z, kl = K.goud) { const p = []; for (let a = 0; a < 10; a++) { const h = a * Math.PI / 5, q = a % 2 ? r * 0.48 : r; p.push([Math.sin(h) * q, Math.cos(h) * q]); } k.plaat(kl, p, r * 0.22, x, y, z, { bv: r * 0.09 }); }
 function hart(k, r, x, y, z, d = 0.03) {
   const p = []; for (let a = 0; a < 22; a++) { const t = a / 22 * Math.PI * 2; p.push([r * Math.pow(Math.sin(t), 3), r * (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) / 16]); }
@@ -302,7 +315,7 @@ const opKleur = k => { const L = helder(k) + 0.05; return (helder(K.wit) + 0.05)
 async function maakLabels(B, C, beeld, max, S, kaal) {
   const breed = Math.min(max, 2048 * S / 200), cel = []; let x = 0, y = 0, rij = 0;
   [...B.lijst].sort((a, b) => b.d - a.d || b.w - a.w).forEach(V => { const w = Math.round(V.w * S), h = Math.round(V.d * S); if (x + w > breed) { x = 0; y += rij; rij = 0; } cel[V.i] = { x, y, w, h }; x += w; rij = Math.max(rij, h); });
-  const doek = document.createElement('canvas'); doek.width = breed; doek.height = y + rij;
+  const staand = B.M.rij.staand, doek = document.createElement('canvas'); doek.width = breed; doek.height = y + rij;
   const c = doek.getContext('2d'), M = (C.munt || ''), u = S, g = 0.07 * u;
   // alleen een plek zonder eigen gebouwtje (een zelf gekozen emoji) krijgt nog een plaatje bij de naam
   const beelden = {}; await Promise.all([...new Set(C.vakken.filter((v, i) => kaal[i]).map(v => v.ico))].map(async e => { beelden[e] = await laadBeeld(beeld(e)); }));
@@ -311,11 +324,14 @@ async function maakLabels(B, C, beeld, max, S, kaal) {
     const groep = v.groep && C.groepen[v.groep], tint = v.type === 'kaart' ? TINT[v.stapel === 'verrassing' ? 'verrassing' : 'herinnering'] : TINT[v.type] || TINT.special, vlak = groep ? groep.kleur : tint;
     c.fillStyle = V.hoek ? vlak : K.kaart; c.fillRect(0, 0, q.w, q.h);
     const lx = V.naam.x * u, bw = V.naam.w * u, ny = V.naam.y * u, nh = V.naam.h * u, sy = V.strook ? V.strook.y * u : 0, sh = V.strook ? V.strook.h * u : 0;
-    const prijs = v.prijs ? M + (st.prijs || v.prijs) : v.type === 'belasting' && v.bedrag ? M + v.bedrag : '', klein = V.hoek || prijs ? '' : 'kaart';
+    const prijs = v.prijs ? M + (st.prijs || v.prijs) : v.type === 'belasting' && v.bedrag ? M + v.bedrag : v.type === 'bonus' && v.bedrag ? '+' + M + v.bedrag : '', klein = V.hoek || prijs ? '' : 'kaart';
     if (!V.hoek) { c.fillStyle = vlak; rechthoek(c, lx, ny, bw, prijs ? nh : sy + sh - ny, 0.09 * u); c.fill(); }
     let nx = lx + 0.035 * u, nw = bw - 0.07 * u; const b = beelden[v.ico];
     if (kaal[V.i] && !V.hoek) { const ico = 0.34 * u; if (b) { const f = Math.min(ico / b.width, ico / b.height); c.drawImage(b, nx + (ico - b.width * f) / 2, ny + (nh - b.height * f) / 2, b.width * f, b.height * f); } else if (v.ico) { c.font = ico * 0.8 + 'px "Segoe UI Emoji","Noto Color Emoji",sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = K.inkt; c.fillText(v.ico, nx + ico / 2, ny + nh / 2); } nx += ico; nw -= ico; }
-    c.fillStyle = opKleur(vlak); pasTekst(c, kortNaam(v), nx, ny + 0.015 * u, nw, nh - 0.03 * u, (V.hoek ? 0.36 : 0.34) * u, 800, V.hoek ? 1 : V.zij ? 2 : 3);
+    c.fillStyle = opKleur(vlak);
+    // een smal vak op de voorste of achterste rij: een lange naam staat dan overeind, van onder naar boven te lezen
+    if (staand && !V.hoek && !V.zij && nh > nw) { c.save(); c.translate(nx, ny + nh); c.rotate(-Math.PI / 2); pasTekst(c, kortNaam(v), 0.03 * u, 0, nh - 0.06 * u, nw, 0.34 * u, 800, 2); c.restore(); }
+    else pasTekst(c, kortNaam(v), nx, ny + 0.015 * u, nw, nh - 0.03 * u, (V.hoek ? 0.36 : 0.34) * u, 800, V.hoek ? 1 : V.zij ? 2 : 3);
     if (klein) { c.globalAlpha = 0.72; pasTekst(c, klein, lx, sy, bw, sh, 0.19 * u, 700); c.globalAlpha = 1; }
     if (V.hoek) {
       const t = v.type === 'start' && C.salaris ? '+' + M + C.salaris : v.type === 'pot' && st.pot != null ? M + st.pot : '';
@@ -432,8 +448,9 @@ function versier(k, V, level, kleur) {
   if (level > 2) [-1, 1].forEach((s, n) => k.bol(n ? K.goud : kleur, 0.1, s * hw, top + 0.17, hd, { sy: 1.18, n: 12, m: 8 }));
   if (level > 3) { k.cil(K.goud, 0.018, 0.018, 0.3, 0, top - 0.09, hd, { n: 6 }); ster(k, 0.13, 0, top + 0.27, hd); }
 }
-// Pion: een stevig figuurtje in de kleur van de speler, met elk een eigen hoofddeksel.
-function bouwPion(k, kleur, nr) {
+// Pion: een stevig figuurtje in de kleur van de speler, met elk een eigen hoofddeksel (namen: zie PIONNEN in bordregels.js).
+const HOEDEN = ['feesthoed', 'hogehoed', 'kroon', 'pet', 'muts', 'strik', 'koksmuts', 'strohoed', 'bloemen', 'oren', 'koptelefoon', 'tovenaar'];
+function bouwPion(k, kleur, nr, hoed) {
   const c = new T.Color(kleur), donker = c.clone().multiplyScalar(0.62);
   k.cil(donker, 0.2, 0.215, 0.05, 0, 0, 0, { n: 24 });
   k.draai(c, [[0.18, 0.05], [0.185, 0.1], [0.15, 0.22], [0.125, 0.34], [0.1, 0.4], [0, 0.42]], 0, 0, 0, { n: 24 });
@@ -442,13 +459,25 @@ function bouwPion(k, kleur, nr) {
   const y = 0.5; k.bol('#f9dcbd', 0.145, 0, y, 0, { n: 20, m: 14 });
   [-1, 1].forEach(s => { k.bol(K.inkt, 0.02, s * 0.052, y + 0.015, 0.134, { n: 8, m: 6 }); k.bol('#f0a08c', 0.024, s * 0.088, y - 0.032, 0.11, { n: 7, m: 5, sz: 0.5 }); });
   k.ring(K.inkt, 0.035, 0.008, 0, y - 0.022, 0.138, { rz: Math.PI, boog: Math.PI, m: 4, n: 8 });
-  const h = y + 0.09, m = nr % 6;
+  const h = y + 0.09, m = HOEDEN.includes(hoed) ? HOEDEN.indexOf(hoed) : nr % 6, haar = () => k.bol(K.donkerhout, 0.152, 0, y + 0.022, -0.022, { n: 18, m: 12, sy: 0.98 });
   if (m === 0) { for (let a = 0; a < 3; a++) k.cil(a % 2 ? K.zand : c, 0.13 - (a + 1) * 0.042, 0.13 - a * 0.042, 0.1, 0, h + a * 0.1, 0, { n: 18 }); k.bol(K.goud, 0.04, 0, h + 0.31, 0, { n: 9, m: 7 }); }
   else if (m === 1) { k.cil(c, 0.19, 0.19, 0.022, 0, h, 0, { n: 22 }); k.cil(c, 0.125, 0.115, 0.17, 0, h, 0, { n: 20 }); k.cil(K.wit, 0.122, 0.12, 0.04, 0, h + 0.025, 0, { n: 20 }); }
   else if (m === 2) { k.cil(K.goud, 0.125, 0.115, 0.07, 0, h, 0, { n: 18 }); for (let a = 0; a < 6; a++) { const q = a * Math.PI / 3; k.cil(K.goud, 0, 0.045, 0.09, Math.sin(q) * 0.105, h + 0.06, Math.cos(q) * 0.105, { n: 7 }); k.bol(c, 0.022, Math.sin(q) * 0.105, h + 0.155, Math.cos(q) * 0.105, { n: 7, m: 5 }); } }
   else if (m === 3) { k.bol(c, 0.15, 0, y + 0.055, -0.03, { half: true, n: 20, m: 10, rx: -0.22 }); k.cil(c, 0.1, 0.1, 0.02, 0, y + 0.1, 0.085, { n: 18, rx: -0.2 }); k.bol(K.wit, 0.03, 0, y + 0.205, -0.055, { n: 7, m: 5 }); }
   else if (m === 4) { k.bol(c, 0.156, 0, y + 0.035, -0.01, { half: true, n: 20, m: 10 }); k.ring(K.wit, 0.146, 0.03, 0, y + 0.05, -0.008, { rx: Math.PI / 2, n: 22 }); k.bol(K.wit, 0.055, 0, y + 0.21, -0.01, { n: 10, m: 8 }); }
-  else { k.bol(K.donkerhout, 0.152, 0, y + 0.022, -0.022, { n: 18, m: 12, sy: 0.98 }); [-1, 1].forEach(s => k.bol(c, 0.075, s * 0.085, y + 0.17, 0.0, { sy: 0.8, sz: 0.55, n: 10, m: 8 })); k.bol(K.wit, 0.034, 0, y + 0.165, 0.02, { n: 8, m: 6 }); }
+  // koksmuts: een band met een bolle witte muts erboven
+  else if (m === 6) { k.cil(c, 0.128, 0.122, 0.055, 0, h, 0, { n: 20 }); k.cil(K.wit, 0.12, 0.12, 0.09, 0, h + 0.05, 0, { n: 20 }); for (let a = 0; a < 6; a++) { const q = a * Math.PI / 3; k.bol(K.wit, 0.078, Math.sin(q) * 0.092, h + 0.185, Math.cos(q) * 0.092, { n: 10, m: 8 }); } k.bol(K.wit, 0.115, 0, h + 0.21, 0, { n: 14, m: 9 }); }
+  // strohoed: brede rand, laag bolletje, band in de spelerskleur
+  else if (m === 7) { k.cil(K.zand, 0.245, 0.255, 0.02, 0, h - 0.005, 0, { n: 26 }); k.cil(K.zand, 0.118, 0.132, 0.12, 0, h, 0, { n: 20 }); k.cil(c, 0.131, 0.136, 0.05, 0, h + 0.014, 0, { n: 20 }); }
+  // bloemenkrans
+  else if (m === 8) { haar(); for (let a = 0; a < 9; a++) { const q = a * Math.PI * 2 / 9, x = Math.sin(q) * 0.142, z = Math.cos(q) * 0.142 - 0.01; k.bol(a % 3 === 0 ? c : a % 3 === 1 ? K.wit : K.roze, 0.05, x, y + 0.105, z, { n: 9, m: 6 }); k.bol(K.goud, 0.02, x * 1.24, y + 0.118, z * 1.24, { n: 6, m: 4 }); } }
+  // kattenoren op een haarband
+  else if (m === 9) { haar(); k.ring(c, 0.15, 0.016, 0, y + 0.02, -0.01, { n: 18, m: 6, boog: Math.PI }); [-1, 1].forEach(s => { k.cil(c, 0, 0.082, 0.2, s * 0.09, y + 0.09, -0.01, { n: 14, sz: 0.6, rx: -0.5, rz: -s * 0.3 }); k.cil(K.roze, 0, 0.05, 0.13, s * 0.092, y + 0.115, 0.022, { n: 12, sz: 0.5, rx: -0.5, rz: -s * 0.3 }); }); }
+  // koptelefoon
+  else if (m === 10) { haar(); k.ring(c, 0.172, 0.022, 0, y + 0.03, -0.005, { n: 20, m: 6, boog: Math.PI }); [-1, 1].forEach(s => { k.cil(c, 0.075, 0.075, 0.06, s * 0.135, y + 0.01, 0, { rz: -s * Math.PI / 2, n: 16 }); k.cil(K.wit, 0.045, 0.045, 0.012, s * 0.195, y + 0.01, 0, { rz: -s * Math.PI / 2, n: 14 }); }); }
+  // tovenaarshoed: hoge punt met rand en sterretjes
+  else if (m === 11) { k.cil(c, 0.215, 0.225, 0.02, 0, h - 0.005, 0, { n: 24 }); k.cil(c, 0.07, 0.128, 0.18, 0, h, 0, { n: 20 }); k.cil(c, 0, 0.07, 0.17, 0, h + 0.175, 0, { n: 16, rx: -0.22 }); k.cil(K.goud, 0.12, 0.129, 0.035, 0, h + 0.012, 0, { n: 20 }); ster(k, 0.04, 0, h + 0.11, 0.108); k.bol(K.goud, 0.022, 0.07, h + 0.07, 0.09, { n: 6, m: 4 }); }
+  else { haar(); [-1, 1].forEach(s => k.bol(c, 0.075, s * 0.085, y + 0.17, 0.0, { sy: 0.8, sz: 0.55, n: 10, m: 8 })); k.bol(K.wit, 0.034, 0, y + 0.165, 0.02, { n: 8, m: 6 }); }
 }
 function bouwSteen(k, s) {
   k.dim = false; k.doos(K.wit, s, s, s, 0, -s / 2, 0, { r: s * 0.17 });
@@ -501,10 +530,10 @@ function gooi(vloer, s, PLEIN) {
 
 // ================================================================ het bord zelf
 async function maakBord(container, opties) {
-  const C = opties.config, tafel = TAFELS[C.uiterlijk && C.uiterlijk.tafel] || TAFELS.turkoois, KLEUREN = opties.kleuren || ['#c0182f', '#1a8560', '#d9730a', '#2a5bd8', '#8c2593', '#3a2d3b'], rustig = !!opties.rustig;
+  const C = opties.config, tafel = TAFELS[C.uiterlijk && C.uiterlijk.tafel] || TAFELS.turkoois, PIONNEN = opties.pionnen || [], KLEUREN = opties.kleuren || ['#c0182f', '#1a8560', '#d9730a', '#2a5bd8', '#8c2593', '#3a2d3b'], rustig = !!opties.rustig;
   const beeld = opties.beeld || (() => null), geluid = s => { try { opties.opGeluid && opties.opGeluid(s); } catch (e) {} }, achter = /^#[0-9a-f]{6}$/i.test(opties.achtergrond || '') ? opties.achtergrond : tafel.achter;
   Object.assign(K, tafel);      // er staat steeds maar één bord op tafel
-  const vorm = MATEN[opties.vorm] ? opties.vorm : (container.clientWidth || innerWidth) > (container.clientHeight || innerHeight) ? 'liggend' : 'rechtop', B = maakVakken(C, MATEN[vorm]), N = B.N, midZ = STOEP / 2;
+  const vorm = MATEN[opties.vorm] ? opties.vorm : (container.clientWidth || innerWidth) > (container.clientHeight || innerHeight) ? 'liggend' : 'rechtop', B = maakVakken(C, maten(vorm, C.vakken.length)), N = B.N, midZ = STOEP / 2;
   const doek = document.createElement('canvas'); doek.style.cssText = 'display:block;width:100%;height:100%;touch-action:none;outline:none;-webkit-user-select:none;user-select:none;cursor:grab';
   doek.setAttribute('role', 'img'); doek.setAttribute('aria-label', 'Speelbord van ' + (C.titel || 'het Jubileumspel'));
   const R = new T.WebGLRenderer({ canvas: doek, antialias: true, powerPreference: 'high-performance', stencil: false });
@@ -646,7 +675,7 @@ async function maakBord(container, opties) {
   function pionVan(p) {
     let q = pionnen.get(p.id); if (q && q.k === p.k) return q;
     if (q) { wereld.remove(q.g); q.m.geometry.dispose(); }
-    const k = new Klei(); bouwPion(k, KLEUREN[(p.k || 0) % KLEUREN.length], p.k || 0);
+    const k = new Klei(); bouwPion(k, KLEUREN[(p.k || 0) % KLEUREN.length], p.k || 0, PIONNEN[p.k || 0]);
     const m = new T.Mesh(k.geometrie(), mLos); m.castShadow = true; m.receiveShadow = true; const g = new T.Group(); g.add(m); wereld.add(g);
     q = { id: p.id, k: p.k, g, m, vak: p.pos, doel: new T.Vector3(), maat: 1, bezig: false, nieuw: true }; pionnen.set(p.id, q); return q;
   }
@@ -660,7 +689,7 @@ async function maakBord(container, opties) {
     B.lijst.forEach(V => {
       const l = [...pionnen.values()].filter(q => q.vak === V.i && q.g.visible).sort((a, b) => (a === voorop) - (b === voorop) || a.k - b.k), n = l.length; if (!n) return;
       // op een stoepje aan de zijkant staan ze achter elkaar, anders naast elkaar; vanaf vier in twee rijen
-      const kol = n < 4 ? n : Math.ceil(n / 2), rijen = Math.ceil(n / kol), maat = (n === 1 ? 1.12 : n < 3 ? 1.04 : n < 4 ? 0.92 : 0.8) * (modus === 'overzicht' && vorm === 'rechtop' ? 1.16 : 1), dl = (V.zij ? 0.5 : 0.48) * (n > 2 ? 0.86 : 1), dk = 0.31; V.uit = (kol - 1) / 2 * dl;
+      const kol = n < 4 ? n : Math.ceil(n / 2), rijen = Math.ceil(n / kol), maat = (n === 1 ? 1.12 : n < 3 ? 1.04 : n < 4 ? 0.92 : 0.8) * (modus === 'overzicht' && vorm === 'rechtop' ? 1.16 : 1), dl = Math.min((V.zij ? 0.5 : 0.48) * (n > 2 ? 0.86 : 1), kol > 1 ? ((V.zij ? V.d : V.w) - 0.34) / (kol - 1) : 1), dk = 0.31; V.uit = (kol - 1) / 2 * dl;
       l.forEach((q, a) => { const r = Math.floor(a / kol), inRij = r === rijen - 1 ? n - r * kol : kol, u = (a % kol - (inRij - 1) / 2) * dl, w = (r - (rijen - 1) / 2) * dk; q.doel.set(V.pion.x + (V.zij ? w : u), V.pion.y, V.pion.z + (V.zij ? u : w)); q.maat = maat; if ((direct || q.nieuw) && !q.bezig) { q.g.position.copy(q.doel); q.g.scale.setScalar(maat); } q.nieuw = false; });
     });
     vraag();
@@ -827,11 +856,11 @@ async function maakBord(container, opties) {
   let modus = 'overzicht', modusArg = null, vanZelf = true, volg = null, traag = 3.2, overzichtD = 50, pauze = false;
   const richt = (s, c = oog) => { const e = Math.cos(s.el) * s.d; c.position.set(s.x + Math.sin(s.az) * e, s.y + Math.sin(s.el) * s.d, s.z + Math.cos(s.az) * e); c.lookAt(s.x, s.y, s.z); c.updateMatrixWorld(); };
   // Zoekt de afstand waarbij het hele bord (met de gebouwen) net in beeld past.
-  function pasIn(s, punten, m) {
+  function pasIn(s, punten, m, hoog = 1) {
     const v = new T.Vector3(); s.d = 50;
     for (let a = 0; a < 7; a++) {
       richt(s); let x0 = 9, x1 = -9, y0 = 9, y1 = -9; punten.forEach(p => { v.set(...p).project(oog); x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y); });
-      const h = Math.tan(oog.fov * Math.PI / 360) * s.d; s.z -= (y0 + y1) / 2 * h / Math.sin(s.el); s.x += (x0 + x1) / 2 * h * oog.aspect; s.d *= Math.max((x1 - x0) / 2, (y1 - y0) / 2) / m;
+      const h = Math.tan(oog.fov * Math.PI / 360) * s.d; s.z -= (y0 + y1) / 2 * h / Math.sin(s.el); s.x += (x0 + x1) / 2 * h * oog.aspect; s.d *= Math.max((x1 - x0) / 2, (y1 - y0) / 2 / hoog) / m;
     }
     richt(cam); return s;
   }
@@ -839,7 +868,7 @@ async function maakBord(container, opties) {
   const afstand = (breed, hoog) => { const h = Math.tan(oog.fov * Math.PI / 360); return Math.max(breed / 2 / (h * oog.aspect), hoog / 2 / h); };
   function kader(wat, arg) {
     const breed = oog.aspect > 1.05;
-    if (wat === 'overzicht') { const x = B.hx + 0.34, z = B.hz + 0.34, p = []; [-x, x].forEach(a => { [-z, z + STOEP].forEach(b => p.push([a, 0, b])); p.push([a, 1.3, -B.hz + 0.45]); }); const s = pasIn({ x: 0, y: 0, z: 0, az: 0, el: B.M.el }, p, 0.985); overzichtD = s.d; return s; }
+    if (wat === 'overzicht') { const x = B.hx + 0.34, z = B.hz + 0.34, p = []; [-x, x].forEach(a => { [-z, z + STOEP].forEach(b => p.push([a, 0, b])); p.push([a, 1.3, -B.hz + 0.45]); }); const s = pasIn({ x: 0, y: 0, z: 0, az: 0, el: B.M.el }, p, 0.985, B.M.rij.staand && opties.zicht ? klem(opties.zicht() || 1, 0.3, 1) : 1); overzichtD = s.d; return s; }
     if (wat === 'leen') { const l = arg, x0 = Math.min(...l.map(p => p.x)), x1 = Math.max(...l.map(p => p.x)), z0 = Math.min(...l.map(p => p.z)), z1 = Math.max(...l.map(p => p.z)); return { x: (x0 + x1) / 2, y: 0.4, z: klem((z0 + z1) / 2, -B.hz + (breed ? 2.6 : 3), B.hz - 2), d: Math.min(overzichtD, afstand(x1 - x0 + 2.6, ((z1 - z0) * 0.95 + (breed ? 4.6 : 3.4)) / zichtDeel())), el: B.M.el, az: 0 }; }
     if (wat === 'stenen') return { x: 0, y: 0.2, z: B.plein.z + 0.05, d: afstand(6.9, breed ? 5.2 : 7.4), el: 1.05, az: 0 };
     let q = null; if (wat === 'speler') { const p = pionnen.get(arg); if (p) q = p.bezig ? p.g.position : p.doel; } else if (B.lijst[arg]) q = { x: B.lijst[arg].x, z: B.lijst[arg].z };

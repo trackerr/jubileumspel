@@ -138,9 +138,9 @@ const org = C.organisator || {};
 const o = { whatsapp: String(H.get('w') || org.whatsapp || '').replace(/\D/g, '').slice(0, 15), email: String(H.get('e') || org.email || '').trim().slice(0, 80) };
 if (!/^[^\s@,;?&]+@[^\s@,;?&]+\.[^\s@,;?&]+$/.test(o.email)) o.email = '';
 if (o.whatsapp.length < 8) o.whatsapp = '';
-const titel = (H.get('t') || C.titel || 'het jubileumspel').replace(/[<>]/g, '').slice(0, 40);
+const titel = (H.get('t') || C.titel || 'het jubileumspel').slice(0, 40);
 // n = voor wie het feest is (nieuwere links); zonder naam blijft het 'de jubilaris'
-const wie = (H.get('n') || '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 30);
+const wie = (H.get('n') || '').replace(/\s+/g, ' ').trim().slice(0, 30);
 const opslag = { get: k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }, set: (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch (e) {} } };
 
 $('#t').textContent = 'Jouw verhaal ' + (wie ? 'over ' + wie : 'voor ' + titel);

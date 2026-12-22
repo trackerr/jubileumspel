@@ -90,7 +90,8 @@ label{font-size:.98rem;font-weight:800}
 /* ============================== 2 begin en wachtscherm ============================== */
 .paneel{max-width:460px;margin:0 auto;padding:0 1.1rem 2.2rem;display:grid;gap:1rem;position:relative}
 .titelblok{margin:0 -1.1rem;padding-top:var(--b-t);text-align:center}
-.titelblok h1{padding:1.3rem 1rem 0;font-size:clamp(2.3rem,11.4vw,3.2rem);line-height:1;font-weight:900;color:#fff;letter-spacing:-.022em;text-wrap:balance;text-shadow:0 1px 0 var(--tafel-diep),0 2px 0 var(--tafel-diep),0 3px 0 var(--tafel-diep),0 4px 0 var(--tafel-diep),0 9px 16px #06373d80}
+.titelblok{min-width:0}
+.titelblok h1{overflow-wrap:anywhere;padding:1.3rem 1rem 0;font-size:calc(clamp(2.3rem,11.4vw,3.2rem)*var(--woord,1));line-height:1;font-weight:900;color:#fff;letter-spacing:-.022em;text-wrap:balance;text-shadow:0 1px 0 var(--tafel-diep),0 2px 0 var(--tafel-diep),0 3px 0 var(--tafel-diep),0 4px 0 var(--tafel-diep),0 9px 16px #06373d80}
 .ondertitel{display:inline-block;margin-top:.75rem;padding:.12em 1em .16em;border-radius:99px;background:var(--letop);color:var(--inkt);font-weight:800;font-size:.95rem}
 /* de feesttafel: een grote zon met daarvoor de taart en de cadeaus op een wit kleed met schulprand */
 .feesttafel{display:flex;justify-content:center;align-items:flex-end;gap:0;margin:.5rem .6rem 0;padding:1.6rem .4rem 24px;position:relative;isolation:isolate}
@@ -272,38 +273,47 @@ body.bezig .hoofd.gooi{animation:none}
 #tvNu,#tvUit{display:none}
 
 /* ============================== 4 plat bord (zonder 3D) ============================== */
-#bord{width:min(100vw - 12px,100vh - var(--boven) - var(--onder) - 14px,900px);aspect-ratio:1;display:grid;grid-template-columns:repeat(9,minmax(0,1fr));grid-template-rows:repeat(9,minmax(0,1fr));gap:.45cqw;container-type:inline-size;padding:2px;background:#d08f50;border-radius:12px;box-shadow:0 0 0 5px #d08f50,0 5px 0 5px #96603a,var(--schaduw-2)}
+/* --z = vakken langs een zijde (24, 32 of 40 rondom: 7, 9 of 11); --u is de maat in een vak en krimpt of groeit daarmee mee */
+#bord{--z:9;--u:calc(9cqw/var(--z))}
+#bord[data-n="24"]{--z:7}
+#bord[data-n="40"]{--z:11}
+#bord{width:min(100vw - 12px,100vh - var(--boven) - var(--onder) - 14px,900px);aspect-ratio:1;display:grid;grid-template-columns:repeat(var(--z),minmax(0,1fr));grid-template-rows:repeat(var(--z),minmax(0,1fr));gap:.45cqw;container-type:inline-size;padding:2px;background:#d08f50;border-radius:12px;box-shadow:0 0 0 5px #d08f50,0 5px 0 5px #96603a,var(--schaduw-2)}
 @supports (height:1dvh){#bord{width:min(100vw - 12px,100dvh - var(--boven) - var(--onder) - var(--b-o) - 14px,900px)}}
 #cellen{display:contents}
-.vak{position:relative;min-width:0;background:var(--papier);color:var(--inkt);border-radius:.9cqw;overflow:hidden;display:flex;flex-direction:column;align-items:center;text-align:center;cursor:pointer;line-height:1.1;transition:transform .1s,opacity .2s}
+.vak{position:relative;min-width:0;background:var(--papier);color:var(--inkt);border-radius:calc(.9*var(--u));overflow:hidden;display:flex;flex-direction:column;align-items:center;text-align:center;cursor:pointer;line-height:1.1;transition:transform .1s,opacity .2s}
 .vak:active{transform:scale(.94)}
 .vak.hoek{background:var(--letop-licht)}
 .vak.t-kaart{background:#d6f0fb}
-.vak .strip{flex:none;width:100%;height:1.9cqw;background:var(--g)}
-.vak .ico{font-size:4.2cqw;line-height:1;margin-top:.9cqw}
-.vak .strip~.ico{font-size:3.3cqw;margin-top:.7cqw}
-.vak .nm{font-size:max(1.45cqw,9px);font-weight:700;margin-top:.3cqw;max-width:100%;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;flex:none}
-.vak .nm.lang{font-size:max(1.2cqw,8px)}
-.vak .pr{font-size:max(1.4cqw,9px)}
-.vak.bezit{box-shadow:inset 0 0 0 .6cqw var(--o)}
+.vak.t-bonus{background:#dcf3d8}
+.vak .strip{flex:none;width:100%;height:calc(1.9*var(--u));background:var(--g)}
+.vak .ico{font-size:calc(4.2*var(--u));line-height:1;margin-top:calc(.9*var(--u))}
+.vak .strip~.ico{font-size:calc(3.3*var(--u));margin-top:calc(.7*var(--u))}
+.vak .nm{font-size:max(1.45*var(--u),9px);font-weight:700;margin-top:calc(.3*var(--u));max-width:100%;overflow-wrap:anywhere;hyphens:manual;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;padding-bottom:.18em;margin-bottom:-.18em;flex:none}
+.vak .nm.lang{font-size:max(1.2*var(--u),8px)}
+.vak .pr{font-size:max(1.4*var(--u),9px)}
+/* een naam van twee regels onder een kleurstrook: iets kleiner plaatje, dan past de tweede regel */
+@container (min-width:520px){.vak .strip~.ico:has(+.nm.twee){font-size:calc(2.8*var(--u));margin-top:calc(.4*var(--u))}.vak .strip~.nm.twee{margin-top:0}}
+.vak.bezit{box-shadow:inset 0 0 0 calc(.6*var(--u)) var(--o)}
+.vak.bezit .nm{max-width:calc(100% - 1.5*var(--u))}
 .vak.bezit .pr{display:none}
-.vak .lvl{position:absolute;bottom:.8cqw;left:50%;transform:translateX(-50%);width:calc(var(--n,1)*1.6cqw - .4cqw);height:1.2cqw;font-size:0;background:repeating-linear-gradient(90deg,var(--lint) 0 1.2cqw,#0000 0 1.6cqw)}
-.vak.hier{outline:.6cqw solid var(--letop);z-index:2}
+/* de slingers hangen in de kleurstrook, zodat ze de naam niet bedekken */
+.vak .lvl{position:absolute;top:calc(.4*var(--u));left:50%;transform:translateX(-50%);width:calc((var(--n,1)*1.6 - .4)*var(--u));height:calc(1.1*var(--u));font-size:0;background:repeating-linear-gradient(90deg,var(--inkt) 0 calc(1.2*var(--u)),#0000 0 calc(1.6*var(--u)))}
+.vak.hier{outline:calc(.6*var(--u)) solid var(--letop);z-index:2}
 .vak.flets{opacity:.35}
-.vak.keuze{outline:.7cqw solid var(--letop);z-index:2;animation:gloei .6s ease-in-out infinite alternate}
-.vak.keus{outline:.9cqw solid var(--hoofd);z-index:3}
+.vak.keuze{outline:calc(.7*var(--u)) solid var(--letop);z-index:2;animation:gloei .6s ease-in-out infinite alternate}
+.vak.keus{outline:calc(.9*var(--u)) solid var(--hoofd);z-index:3}
 @keyframes gloei{to{outline-color:#fff}}
-.toks{position:absolute;top:1.6cqw;left:0;right:0;display:flex;justify-content:center;pointer-events:none}
-.tok{width:4.2cqw;height:4.2cqw;flex:none;animation:plop .3s}
+.toks{position:absolute;top:calc(1.6*var(--u));left:0;right:0;display:flex;justify-content:center;pointer-events:none}
+.tok{width:calc(4.2*var(--u));height:calc(4.2*var(--u));flex:none;animation:plop .3s}
 .tok svg{width:100%;height:100%;display:block;stroke:#fff;stroke-width:2.6;overflow:visible;paint-order:stroke;filter:drop-shadow(0 1px 1px #2a254780)}
-.toks .tok+.tok{margin-left:-1.4cqw}
-.toks:has(.tok:nth-child(4)) .tok+.tok{margin-left:-2.4cqw}
+.toks .tok+.tok{margin-left:calc(-1.4*var(--u))}
+.toks:has(.tok:nth-child(4)) .tok+.tok{margin-left:calc(-2.4*var(--u))}
 .vak:has(.tok) .ico{visibility:hidden}
 .vlieger{will-change:transform}
 @keyframes plop{from{transform:scale(1.8)}}
-#midden{grid-row:2/9;grid-column:2/9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.8cqw;padding:0 3cqw 2cqw;background:var(--tafel);border-radius:.9cqw;text-align:center;overflow:hidden;position:relative}
+#midden{grid-row:2/var(--z);grid-column:2/var(--z);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.8cqw;padding:0 3cqw 2cqw;background:var(--tafel);border-radius:.9cqw;text-align:center;overflow:hidden;position:relative}
 #midden .slinger{--b:5.4cqw;height:4.4cqw;position:absolute;top:0;left:0;right:0}
-#midden .tt{font-size:6cqw;font-weight:900;line-height:1.05;margin-top:4cqw;text-wrap:balance}
+#midden .tt{max-width:100%;overflow-wrap:anywhere;font-size:calc(6cqw*var(--woord,1));font-weight:900;line-height:1.05;margin-top:4cqw;text-wrap:balance}
 #midden .ot{font-size:max(2.4cqw,11px);color:var(--op-tafel-zacht)}
 #dobbel{display:flex;gap:3cqw;margin:1cqw 0}
 #dobbel span{--p:radial-gradient(circle,var(--inkt) 0 66%,#0000 72%);width:12cqw;height:12cqw;border-radius:2.8cqw;background-color:var(--wit);box-shadow:inset 0 -1.1cqw 0 var(--papier-3),0 1cqw 2cqw #06373d66;transform:rotate(-5deg);background-repeat:no-repeat;background-size:2.3cqw 2.3cqw}
@@ -323,16 +333,40 @@ body.bezig .hoofd.gooi{animation:none}
 @container (max-width:519.98px){
   .vak{justify-content:center}
   .vak .nm,.vak .pr{display:none}
-  .vak .strip{position:absolute;top:0;left:0;height:2.4cqw}
-  .vak .ico,.vak .strip~.ico{font-size:6cqw;margin-top:0}
-  .vak .strip~.ico{margin-top:2cqw}
-  .vak.bezit{box-shadow:inset 0 0 0 1cqw var(--o)}
-  .vak.bezit .strip{top:1cqw;left:1cqw;width:auto;right:1cqw;height:1.8cqw}
-  .vak .lvl{bottom:1.3cqw;width:calc(var(--n,1)*2.2cqw - .5cqw);height:1.5cqw;background:repeating-linear-gradient(90deg,var(--lint) 0 1.7cqw,#0000 0 2.2cqw)}
-  .toks{top:2cqw;bottom:0;align-items:center}
-  .tok{width:7.4cqw;height:7.4cqw}
-  .toks .tok+.tok{margin-left:-3cqw}
-  .toks:has(.tok:nth-child(4)) .tok+.tok{margin-left:-5.6cqw}
+  .vak .strip{position:absolute;top:0;left:0;height:calc(2.4*var(--u))}
+  .vak .ico,.vak .strip~.ico{font-size:calc(6*var(--u));margin-top:0}
+  .vak .strip~.ico{margin-top:calc(2*var(--u))}
+  .vak.bezit{box-shadow:inset 0 0 0 calc(1*var(--u)) var(--o)}
+  .vak.bezit .strip{top:calc(1*var(--u));left:calc(1*var(--u));width:auto;right:calc(1*var(--u));height:calc(1.8*var(--u))}
+  .vak .lvl{top:auto;bottom:calc(1.3*var(--u));width:calc((var(--n,1)*2.2 - .5)*var(--u));height:calc(1.5*var(--u));background:repeating-linear-gradient(90deg,var(--lint) 0 calc(1.7*var(--u)),#0000 0 calc(2.2*var(--u)))}
+  .toks{top:calc(2*var(--u));bottom:0;align-items:center}
+  .tok{width:calc(7.4*var(--u));height:calc(7.4*var(--u))}
+  .toks .tok+.tok{margin-left:calc(-3*var(--u))}
+  .toks:has(.tok:nth-child(4)) .tok+.tok{margin-left:calc(-5.6*var(--u))}
+}
+/* met 40 vakken zijn ze al bij een breder bord te smal voor een leesbare naam */
+@container (min-width:520px) and (max-width:635.98px){
+  #bord[data-n="40"] .vak{justify-content:center}
+  #bord[data-n="40"] .vak .nm,#bord[data-n="40"] .vak .pr{display:none}
+  #bord[data-n="40"] .vak .strip{position:absolute;top:0;left:0;height:calc(2.4*var(--u))}
+  #bord[data-n="40"] .vak .ico,#bord[data-n="40"] .vak .strip~.ico{font-size:calc(6*var(--u));margin-top:0}
+  #bord[data-n="40"] .vak .strip~.ico{margin-top:calc(2*var(--u))}
+  #bord[data-n="40"] .vak.bezit{box-shadow:inset 0 0 0 calc(1*var(--u)) var(--o)}
+  #bord[data-n="40"] .vak.bezit .strip{top:calc(1*var(--u));left:calc(1*var(--u));width:auto;right:calc(1*var(--u));height:calc(1.8*var(--u))}
+  #bord[data-n="40"] .vak .lvl{top:auto;bottom:calc(1.3*var(--u));width:calc((var(--n,1)*2.2 - .5)*var(--u));height:calc(1.5*var(--u));background:repeating-linear-gradient(90deg,var(--lint) 0 calc(1.7*var(--u)),#0000 0 calc(2.2*var(--u)))}
+  #bord[data-n="40"] .toks{top:calc(2*var(--u));bottom:0;align-items:center}
+  #bord[data-n="40"] .tok{width:calc(7.4*var(--u));height:calc(7.4*var(--u))}
+  #bord[data-n="40"] .toks .tok+.tok{margin-left:calc(-3*var(--u))}
+  #bord[data-n="40"] .toks:has(.tok:nth-child(4)) .tok+.tok{margin-left:calc(-5.6*var(--u))}
+}
+/* en op een laptop past er wel een naam in, maar geen prijs erbij; die staat op de koopkaart en in het vakvenster */
+@container (min-width:636px) and (max-width:819.98px){
+  #bord[data-n="40"] .vak .pr{display:none}
+}
+@container (min-width:636px){
+  #bord[data-n="40"] .vak.t-special .ico,#bord[data-n="40"] .vak.t-belasting .ico,#bord[data-n="40"] .vak.t-bonus .ico{font-size:calc(3.3*var(--u));margin-top:calc(.6*var(--u))}
+  #bord[data-n="40"] .vak .strip~.ico{font-size:calc(2.9*var(--u));margin-top:calc(.5*var(--u))}
+  #bord[data-n="40"] .vak .strip~.nm{margin-top:0}
 }
 
 /* ============================== 5 vensters ============================== */
@@ -633,7 +667,7 @@ body.venster-open #toasts,body:not([data-scherm=game]) #toasts{top:calc(8px + va
   .paneel .slinger{--b:40px;height:36px;position:fixed;inset:0 0 auto}
   .paneel>*{grid-column:2}
   .titelblok{margin:0;padding:0}
-  .titelblok h1{padding:0;font-size:clamp(3.4rem,6vw,5rem)}
+  .titelblok h1{padding:0;font-size:calc(clamp(3.4rem,6vw,5rem)*var(--woord,1))}
   .ondertitel{margin-top:1.1rem;font-size:1.25rem}
   #home .titelblok{grid-column:1/2;position:absolute;inset:0;display:grid;align-content:center;justify-items:center}
   #home .feesttafel{justify-self:stretch;margin:1.6rem 0 0;padding-top:2rem}

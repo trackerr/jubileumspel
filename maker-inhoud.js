@@ -6,7 +6,7 @@ const { h, blok, veld, pl } = Maker;
 const kloon = o => JSON.parse(JSON.stringify(o));
 const STAPELS = ['herinnering', 'verrassing'], NAAM = { herinnering: 'Herinnering', verrassing: 'Verrassing' };
 const MAX = 240, MAX_ZIN = 45, MAX_VERHAAL = MAX - MAX_ZIN, MAX_VRAAG = 160, MAX_ANTW = 60, MAX_QUIZ = 60, MAX_STAPEL = 80;
-const net = (t, n) => String(t == null ? '' : t).replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, n || 9999);
+const net = (t, n) => String(t == null ? '' : t).replace(/\s+/g, ' ').trim().slice(0, n || 9999);
 const sleutel = t => net(t).toLowerCase();
 const mv = (n, een, meer) => `${n} ${n === 1 ? een : meer}`;
 const naam = () => Maker.naam();
@@ -100,15 +100,18 @@ function botst(k, e) {
   const l = leesDoet(k.tekst, e);
   if (l && !zelfde(l, k)) return `In de tekst staat iets anders dan er gebeurt (${kortDoet(k, e).toLowerCase()}).`;
   if (!l && k.naar != null) {
-    const nu = e.vakken[k.naar], was = Maker.api.basis.vakken[k.naar], kort = n => sleutel(n).replace(/^(de|het|een) /, ''), t = sleutel(k.tekst);
+    const nu = e.vakken[k.naar], was = Maker.stdBord(e)[k.naar] || { naam: '' }, kort = n => sleutel(n).replace(/^(de|het|een) /, ''), t = sleutel(k.tekst);
     if (nu && !t.includes(kort(nu.naam)) && (splits(k.tekst).zin || t.includes(kort(was.naam)))) return `De kaart noemt een andere plek; dit vak heet nu ${nu.naam}.`;
   }
   return '';
 }
 
+// ging deze kaart naar een plek die van het bord verdween (andere grootte of indeling)? Zie maker-indeling.js
+const wegVan = k => { const x = k.naar != null && (Maker.werk.naarWeg || {})[sleutel(k.tekst)]; return x && !x.stil ? x.naam : ''; };
+const wegKlaar = k => { delete (Maker.werk.naarWeg || {})[sleutel(k.tekst)]; };
 // een plek kreeg een andere naam: zet de nieuwe naam op de plaats van de oude standaardnaam (null = de oude staat er niet in)
 function nieuweNaam(k, e) {
-  const was = k.naar != null && Maker.api.basis.vakken[k.naar], nu = was && e.vakken[k.naar]; if (!nu || splits(k.tekst).zin) return null;
+  const was = k.naar != null && (wegVan(k) ? { naam: wegVan(k) } : Maker.stdBord(e)[k.naar]), nu = was && e.vakken[k.naar]; if (!nu || splits(k.tekst).zin) return null;
   const kaal = was.naam.replace(/^(De|Het|Een) /, ''), n = net(k.tekst).replace(new RegExp('(?:\\b(?:de|het|een) )?' + kaal.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), () => inZin(net(nu.naam)));
   return n !== net(k.tekst) && n.length <= MAX && sleutel(was.naam) !== sleutel(nu.naam) ? n : null;
 }
@@ -151,12 +154,16 @@ function anderGevolg(k, e) {
 // ================================================================ nakijken
 const stdTeksten = new WeakMap();      // per gelegenheid zijn er iets andere standaardteksten
 const std = () => { const b = Maker.api.basis; if (!stdTeksten.has(b)) stdTeksten.set(b, { kaart: new Set([...alle(b), ...alle(Maker.BASIS)].map(x => sleutel(x.tekst))), vraag: new Set([...(b.quiz || []), ...(Maker.BASIS.quiz || [])].map(x => sleutel(x.vraag))) }); return stdTeksten.get(b); };
-const isStandaard = k => std().kaart.has(sleutel(k.tekst)), isStdVraag = q => std().vraag.has(sleutel(q.vraag));
+// een standaardkaart die naar een plek stuurt, blijft standaard als die plek een andere naam heeft (dan staat die naam erin)
+const mal = (t, naam) => naam ? sleutel(t.replace(Maker.vakReg(naam), '\u00a7')) : '';
+const stdMal = b => { if (!stdMallen.has(b)) stdMallen.set(b, new Set([b, Maker.BASIS].flatMap(x => alle(x).filter(k => k.naar != null).map(k => mal(k.tekst, x.vakken[k.naar].naam))).concat('tijd voor een uitstapje: ga direct naar \u00a7.'))); return stdMallen.get(b); }, stdMallen = new WeakMap();
+const isStandaard = k => { if (std().kaart.has(sleutel(k.tekst))) return true; const v = k.naar != null && Maker.editie.vakken[k.naar]; return !!v && stdMal(Maker.api.basis).has(mal(k.tekst, v.naam)); }, isStdVraag = q => std().vraag.has(sleutel(q.vraag));
 const eigenKaart = k => !!net(k.tekst) && !isStandaard(k);
 const dubbelen = (lijst, f) => { const m = {}; lijst.forEach(x => { const t = sleutel(f(x)); if (t) m[t] = (m[t] || 0) + 1; }); return m; };
 function kaartFout(k, e, dub) {
   if (!net(k.tekst)) return 'Hier staat nog geen verhaal. Tot die tijd doet de kaart niet mee.';
   if ((dub || dubbelen(alle(e), x => x.tekst))[sleutel(k.tekst)] > 1) return 'Dit verhaal staat op meer dan één kaart.';
+  if (wegVan(k)) return `Deze kaart ging naar ${wegVan(k)}, maar die plek staat niet meer op je bord. Nu gaat hij naar ${(e.vakken[k.naar] || {}).naam}.`;
   return botst(k, e);
 }
 function vraagFout(q, e, dub) {
@@ -364,7 +371,7 @@ function tekenKaartlijst(el, api, s) {
     blok(`Van jou (${van.length})`, van.length ? 'Tik op een kaart om hem te veranderen.' : null, van.length ? Maker.lijst({ items: van.map(item) }) : Maker.uitleg('Nog geen eigen kaarten in deze stapel. Begin met één verhaal, dat duurt nog geen minuut.')),
     vast.length ? blok(`Standaard (${vast.length})`, 'Deze zitten er al in, zodat je spel meteen werkt. Verander ze, of haal ze weg als je genoeg eigen kaarten hebt.', Maker.lijst({ items: vast.map(item) }),
       van.some(x => net(x.k.tekst)) ? Maker.knop(`Haal ${vast.length === 1 ? 'deze standaardkaart' : `deze ${vast.length} standaardkaarten`} weg`, () => api.doe('Standaardkaarten weggehaald', x => { x.kaarten[s] = x.kaarten[s].filter(k => !isStandaard(k)); }, { melding: true }), 'stil') : null)
-      : blok(null, null, Maker.knop('Zet de standaardkaarten er weer bij', () => api.doe('Standaardkaarten terug', x => { x.kaarten[s] = x.kaarten[s].concat(kloon(api.basis.kaarten[s])).slice(0, MAX_STAPEL); }, { melding: true }), 'stil')),
+      : blok(null, null, Maker.knop('Zet de standaardkaarten er weer bij', () => api.doe('Standaardkaarten terug', (x, w) => { x.kaarten[s] = x.kaarten[s].concat(Maker.standaardKaarten(x, w, s)).slice(0, MAX_STAPEL); }, { melding: true }), 'stil')),
     lijst.length < 6 ? Maker.let_(`Met ${mv(lijst.length, 'kaart', 'kaarten')} in deze stapel zien spelers vaak dezelfde. Vanaf een stuk of acht blijft het leuk.`, 'let') : null,
     lijst.length > 5 && !kost ? Maker.let_('Alle kaarten in deze stapel zijn gunstig. Een paar tegenvallers maken het spannender.', 'let') : null,
     Maker.uitleg('De volgorde maakt niet uit: het spel schudt elke stapel. Pas als alle kaarten geweest zijn, begint de stapel opnieuw.'));
@@ -382,7 +389,8 @@ function tekenKaartEdit(el, api, a) {
     zinRij.replaceChildren(...(z && net(nu.tekst) ? [aan ? h('div.i-zin', {}, h('span', {}, 'Er komt achter te staan: ', h('b', {}, z)), dubbel ? Maker.knop('Laat weg', () => zin(false), 'sec') : null) : ''] : []).filter(Boolean));
     melding.replaceChildren(...[
       fout ? Maker.let_(fout, 'let') : null, stil ? Maker.let_('In je verhaal staat niet wat er gebeurt. Dan is het voor de speler een verrassing.', 'let') : null,
-      fout && fout === botst(nu, api.editie) && nieuweNaam(nu, api.editie) ? Maker.knop(`Maak ervan: ${inZin(api.editie.vakken[nu.naar].naam)}`, () => { zetK(n => { n.tekst = nieuweNaam(n, api.editie); }); api.teken(); }, 'sec')
+      net(nu.tekst) && wegVan(nu) ? Maker.knop(nieuweNaam(nu, api.editie) ? 'Goed zo, mijn tekst klopt' : 'Goed zo', () => { api.doeWerk('Kaart nagekeken', () => wegKlaar(nu)); }, 'sec') : null,
+      fout && (fout === botst(nu, api.editie) || wegVan(nu)) && nieuweNaam(nu, api.editie) ? Maker.knop(`Maak ervan: ${inZin(api.editie.vakken[nu.naar].naam)}`, () => { zetK(n => { n.tekst = nieuweNaam(n, api.editie); }); api.teken(); }, 'sec')
         : (fout && fout === botst(nu, api.editie)) || stil ? Maker.knop(`Zet erachter: ${z || 'niets'}`, () => zin(true), 'sec') : null,
       dubbel ? Maker.uitleg('Je verhaal zegt zelf al wat er gebeurt.') : null].filter(Boolean));
     requestAnimationFrame(() => { if (teVol(voor)) melding.append(Maker.let_(`Dit is veel tekst voor een telefoon${nu.foto ? ' met een foto erbij' : ''}: de speler moet schuiven om alles te lezen.`, 'let')); });
@@ -393,7 +401,7 @@ function tekenKaartEdit(el, api, a) {
     zetK(n => { n.tekst = voegSamen(kaal, n, api.editie, x); }); api.teken();
   }
   function tekenWaarde() {
-    const id = soortVan(k()), d = doet(id), set = w => { zetK(n => { zetDoet(n, id, w); if (aan) n.tekst = voegSamen(verhaal, n, api.editie, true); }); ververs(); };
+    const id = soortVan(k()), d = doet(id), set = w => { if (id === 'naar') wegKlaar(k()); zetK(n => { zetDoet(n, id, w); if (aan) n.tekst = voegSamen(verhaal, n, api.editie, true); }); ververs(); };
     waarde.replaceChildren(...[id === 'naar'
       ? veld.keuze({ label: 'Naar welke plek?', vorm: 'menu', waarde: waardeVan(k()), opties: api.editie.vakken.map((v, i) => ({ waarde: i, titel: v.naam, v })).filter(o => o.v.type !== 'kaart').map(({ waarde: w, titel }) => ({ waarde: w, titel })), zet: w => set(+w) })
       : d.t ? veld.getal(d.veld === 'stappen' ? { label: 'Hoeveel vakken?', waarde: waardeVan(k()), min: 1, max: 12, stap: 1, achter: 'vakken', zet: set }
@@ -617,7 +625,7 @@ function leesBericht(t, wie) {
     return vraag && o[0] && fout.length ? { ...basis, soort: 'quiz', vraag, opties: [o[0], ...fout] } : null;
   }
   const r = t.split('\n'); let begin = -1; if (/^\s*Inzending voor/i.test(t)) for (let i = 0; i < r.length && i < 6; i++) { if (/^\s*(Inzending voor|Van:|Soort:|Wanneer:)/i.test(r[i])) begin = i; else break; }
-  const tekst = r.slice(begin + 1).join('\n').replace(/[<>]/g, '').replace(/\n{3,}/g, '\n\n').trim().slice(0, 1500);
+  const tekst = r.slice(begin + 1).join('\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, 1500);
   return tekst ? { ...basis, soort: 'verhaal', tekst } : null;
 }
 const merk = x => [x.soort, sleutel(x.van), sleutel(x.soort === 'quiz' ? x.vraag : x.tekst)].join('|');
@@ -716,7 +724,7 @@ Maker.onderdeel({
       if (!/^#inzending&/.test(location.hash)) return false;
       const q = new URLSearchParams(location.hash.slice(11)), g = n => net(q.get(n), n === 't' ? 1500 : 160); let x = null;
       if (q.get('q')) { const op = [net(q.get('g'), MAX_ANTW), ...q.getAll('f').map(f => net(f, MAX_ANTW)).filter(Boolean).slice(0, 3)]; if (op[0] && op.length > 1) x = { soort: 'quiz', van: g('v').slice(0, 40), wanneer: '', aard: 'Quizvraag', vraag: g('q'), opties: op }; }
-      else if (g('t')) x = { soort: 'verhaal', van: g('v').slice(0, 40), wanneer: g('w').slice(0, 30), aard: g('s').slice(0, 30), tekst: String(q.get('t')).replace(/[<>]/g, '').trim().slice(0, 1500) };
+      else if (g('t')) x = { soort: 'verhaal', van: g('v').slice(0, 40), wanneer: g('w').slice(0, 30), aard: g('s').slice(0, 30), tekst: String(q.get('t')).trim().slice(0, 1500) };
       history.replaceState(null, '', location.pathname + location.search);
       if (!x) nieuws('Deze link is niet compleet. Kopieer het hele bericht en plak het hier.', 'fout');
       else if (ontvang(api, [x])) nieuws(`${x.soort === 'quiz' ? 'De quizvraag' : 'Het verhaal'}${x.van ? ' van ' + x.van : ''} staat in je lijst.`, 'goed');
@@ -741,5 +749,6 @@ Maker.onderdeel({
   }
 });
 // voor de proefjes in de testmap
+Maker.isStdKaart = isStandaard;
 Maker.inhoudTest = { leesVragen, leesBerichten, leesDoet, maakKaart, splits, voegSamen, botst, instuurLink, kortIn, splitsVerhalen };
 })();

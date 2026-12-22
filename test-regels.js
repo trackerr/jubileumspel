@@ -2,17 +2,23 @@
 //  1. losse regels: elke regel apart, met vaste dobbelstenen
 //  2. potjes met automatische spelers: de spelstand blijft kloppen en elk potje met rondelimiet eindigt
 //  3. onzin-acties: willekeurige en kapotte invoer van (on)bekende spelers mag de stand nooit stukmaken
+//  4. andere borden: 24, 32 en 40 vakken, willekeurige maar geldige indelingen, ongeldige borden en eigen spelers
 // Spelduur meten (tabel per spelersaantal):  node test-regels.js meet
 // Andere getallen uitproberen zonder config.js te wijzigen:  JUB_CFG='{"salaris":150}' node test-regels.js meet
+// Een ander bord meten (het voorstel uit bordregels.js):      JUB_BORD=40 node test-regels.js meet
 const fs = require('fs'), vm = require('vm');
 const ctx = { window: {}, localStorage: {}, console, Math, JSON, Object, Array, Number, String, Set, Map };
 ctx.sync = () => { verstuurd++; };         // in de browser verstuurt dit de stand; hier tellen we alleen
 let verstuurd = 0;
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(__dirname + '/config.js', 'utf8'), ctx);
+vm.runInContext(fs.readFileSync(__dirname + '/bordregels.js', 'utf8'), ctx);
+ctx.BORD = ctx.window.BORD;
 vm.runInContext(fs.readFileSync(__dirname + '/regels.js', 'utf8') +
-  '\nthis.T = { get S() { return S; }, set S(x) { S = x; }, C, handel, nieuweStand, huur, huurKeer, vermogen, verkoopWaarde, magVersieren, groepVol, ruilbaar, schoon, GEBEURTENISSEN, TROEVEN, MAX_TROEF, magTroef, troefDoelen, geefTroef, koopPrijs, slingerKost, uitkoopPrijs, quizVragen, uitBak, nieuweGebeurtenis, startMini, troevenMee, gebeurtenissenMee, minisMee, kaartTekst };', ctx);
-const { T } = ctx, C = T.C, N = C.vakken.length;
+  '\nthis.T = { get S() { return S; }, set S(x) { S = x; }, C, handel, nieuweStand, huur, huurKeer, vermogen, verkoopWaarde, magVersieren, groepVol, ruilbaar, schoon, GEBEURTENISSEN, TROEVEN, MAX_TROEF, magTroef, troefDoelen, geefTroef, koopPrijs, slingerKost, uitkoopPrijs, quizVragen, uitBak, nieuweGebeurtenis, startMini, troevenMee, gebeurtenissenMee, minisMee, kaartTekst, get N() { return N; }, zetEditie, bordMerk, pastOpBord, get bordFout() { return bordFout; } };', ctx);
+const { T, BORD } = ctx, C = T.C;
+if (process.env.JUB_BORD) T.zetEditie(BORD.voorstel(+process.env.JUB_BORD));
+let N = T.N;
 if (process.env.JUB_CFG) {
   const { huurKeer, ...rest } = JSON.parse(process.env.JUB_CFG);      // huurKeer: alle kale huren zoveel keer
   Object.assign(C, rest);
@@ -393,7 +399,7 @@ function regelTests() {
 
 // ---------------------------------------------------------------- nieuw in v19: gebeurtenissen, troeven, minispelen, quiz
 function nieuweTests() {
-  const A = eersteVan('A'), F = eersteVan('F'), M = C.miniPrijs;
+  const A = eersteVan('A'), F = eersteVan(Object.keys(C.groepen).pop()), M = C.miniPrijs;      // de goedkoopste en de duurste kleur
   let S;
   const troef = (pid, id, doel) => T.handel(pid, { t: 'troef', id, doel });
   const metTroef = (n, ...ids) => { S = nieuw(n, 12); P(0).troef = ids; return S; };
@@ -416,9 +422,9 @@ function nieuweTests() {
   metTroef(3, 'stuur', 'vrijkaart', 'nogeen');
   eis(T.magTroef(S, 'p0', 'stuur') && !T.magTroef(S, 'p0', 'nogeen') && !T.magTroef(S, 'p1', 'stuur') && !T.magTroef(S, 'p0', 'taxi') && !T.magTroef(S, 'p0', '__proto__') && !T.magTroef(S, 'p9', 'stuur'), 'magTroef: beurt, moment en bezit');
   ['7', 1, 13, 2.5, null, undefined, NaN, [7]].forEach(d => { troef('p0', 'stuur', d); eis(P(0).troef.length === 3 && !P(0).keuze, `stuur: doel ${JSON.stringify(d)} wordt geweigerd`); });
-  P(0).pos = 3; troef('p0', 'stuur', 5); eis(P(0).keuze === 5 && P(0).troef.length === 2, 'stuur: gekozen');
+  P(0).pos = C.afwasVak - 5; troef('p0', 'stuur', 5); eis(P(0).keuze === 5 && P(0).troef.length === 2, 'stuur: gekozen');
   troef('p0', 'vrijkaart'); eis(!P(0).vrij, 'troef: hoogstens een per beurt');
-  T.handel('p0', { t: 'roll' }); eis(S.dice[0] + S.dice[1] === 5 && P(0).pos === 8 && !P(0).keuze, 'stuur: de worp is precies het gekozen aantal');
+  T.handel('p0', { t: 'roll' }); eis(S.dice[0] + S.dice[1] === 5 && P(0).pos === C.afwasVak && !P(0).keuze, 'stuur: de worp is precies het gekozen aantal');
   troef('p0', 'nogeen'); eis(S.stage === 'done', 'troef: ook na de worp niet nog een tweede');
   T.handel('p0', { t: 'end' }); eis(!S.troefOp, 'troef: de volgende mag weer');
   for (let g = 2; g <= 12; g++) { metTroef(2, 'stuur'); troef('p0', 'stuur', g); T.handel('p0', { t: 'roll' }); eis(S.dice[0] + S.dice[1] === g && (g === 2 || g === 12 || S.dice[0] !== S.dice[1]) && S.dice.every(d => d >= 1 && d <= 6), `stuur: ${g}`); }
@@ -526,7 +532,7 @@ function nieuweTests() {
   eis(!('quiz' in T.schoon({ groepen: {}, vakken: [], kaarten: {} })), 'quiz: een oude editie krijgt geen leeg veld');
   [null, 'x', 5, {}, [null], [5], [{}], [{ vraag: 'a', opties: ['x'], goed: 0 }], [{ vraag: '', opties: ['x', 'y'], goed: 0 }], [{ vraag: 'a', opties: ['x', 'y'], goed: 2 }], [{ vraag: 'a', opties: ['x', 'y'], goed: null }], [{ vraag: 'a', opties: ['x', 'y'], goed: 0.5 }], [{ vraag: 'a', opties: ['x', ' '], goed: 1 }], [{ vraag: 'a', opties: 'xy', goed: 0 }], [{ vraag: 'a', opties: ['x', 'x'], goed: 0 }]]
     .forEach(q => eis(JSON.stringify(schoneQuiz(q)) === '[]', `quiz: ${JSON.stringify(q)} hoort weg te vallen`));
-  eis(JSON.stringify(schoneQuiz([{ vraag: '<b>Wie?</b>', opties: ['', 'Jan', '<i>Piet'], goed: '2' }])) === JSON.stringify([{ vraag: 'bWie?/b', opties: ['Jan', 'iPiet'], goed: 1 }]), 'quiz: html eruit, lege antwoorden weg, goede antwoord blijft goed');
+  eis(JSON.stringify(schoneQuiz([{ vraag: '<b>Wie?</b>', opties: ['', 'Jan', '<i>Piet'], goed: '2' }])) === JSON.stringify([{ vraag: '<b>Wie?</b>', opties: ['Jan', '<i>Piet'], goed: 1 }]), 'quiz: tekst blijft letterlijk, lege antwoorden weg, goede antwoord blijft goed');
   const lang = schoneQuiz([{ vraag: 'v'.repeat(999), opties: ['a'.repeat(999), 'b', 'c', 'd', 'e'], goed: 1 }])[0]; eis(lang.vraag.length === 160 && lang.opties[0].length === 60 && lang.opties.length === 4, 'quiz: ingekort');
   eis(C.quiz.length >= 8 && schoneQuiz(C.quiz).length === C.quiz.length, 'quiz: de standaardvragen kloppen allemaal');
   const quiz = C.quiz, kaarten = C.kaarten, soorten = () => { const uit = new Set(); for (let n = 0; n < 30; n++) { S = nieuw(2, 12); for (let k = 0; k < 6; k++) { T.startMini(); uit.add(S.mini.soort); controleer('quiz'); if (S.mini.soort === 'quiz') eis(vragenGoed(S.mini.data), 'quiz: goede antwoord blijft goed na husselen'); } } return uit; };
@@ -569,7 +575,7 @@ function editieTests() {
   }));
   ['turkoois', 'nachtblauw', 'bosgroen', 'pruim'].forEach(t => eis(sch({ uiterlijk: { tafel: t, palet: 'tuinfeest' } }).uiterlijk.tafel === t, `editie: tafelkleur ${t} blijft staan`));
   const f = sch({ feest: { jubilaris: 'Ria', begroeting: '  <b>Welkom</b> ' + 'x'.repeat(400), foto: FOTO } }).feest;
-  eis(f.begroeting.startsWith('bWelkom/b') && f.begroeting.length === 240 && f.foto === FOTO && f.jubilaris === 'Ria', 'editie: begroeting zonder html en ingekort, foto en naam blijven');
+  eis(f.begroeting.startsWith('<b>Welkom</b> x') && f.begroeting.length === 240 && f.foto === FOTO && f.jubilaris === 'Ria', 'editie: begroeting blijft letterlijk staan (ook < en >) en is ingekort, foto en naam blijven');
   eis(JSON.stringify(sch({ minispellen: ['stop', 'stop', 'bestaatniet', 'quiz'] }).minispellen) === '["stop","quiz"]', 'editie: alleen bestaande minispelen, zonder dubbele');
   eis(T.minisMee([]).join() === MS.slice(1).join() && T.troevenMee().length === 10 && T.gebeurtenissenMee().length === 10, 'editie: zonder keuzes doet alles mee');
 
@@ -791,13 +797,145 @@ function rommelTest(rondes) {
   return { acties, gegooid, klaar };
 }
 
+// ---------------------------------------------------------------- 4. andere borden en eigen spelers
+// Speelt fn op een andere editie en legt daarna het gewone bord weer neer.
+function metBord(editie, fn) {
+  T.zetEditie(editie); N = T.N;
+  try { return fn(); } finally { T.zetEditie({}); N = T.N; }
+}
+const kopie = x => JSON.parse(JSON.stringify(x)), heelTussen = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+// Een willekeurig bord dat precies binnen de grenzen valt: van alles zo weinig of zoveel als er mag, in elke volgorde.
+function willekeurigBord(n) {
+  const G = BORD.grenzen(n), vrij = n - 4, groepen = {}, sl = 'ABCDEFGH'.split('');
+  for (let poging = 0; poging < 500; poging++) {
+    const kaart = heelTussen(2, G.kaartvakken.max), bus = heelTussen(0, G.voertuigen.max), geldv = heelTussen(0, G.geldvakken.max), straten = vrij - kaart - bus - geldv;
+    if (straten < G.straten.min || straten > 32) continue;
+    const nGroep = heelTussen(Math.max(3, Math.ceil(straten / 4)), Math.min(8, Math.floor(straten / 2))); if (!(nGroep >= 3 && nGroep <= 8)) continue;
+    const per = Array(nGroep).fill(2); for (let k = straten - 2 * nGroep; k > 0;) { const g = heelTussen(0, nGroep - 1); if (per[g] < 4) { per[g]++; k--; } }
+    const l = [];
+    per.forEach((k, g) => { groepen[sl[g]] = { kleur: BORD.PALET[g].kleur, upgrade: heelTussen(1, 5) * 50 }; for (let j = 0; j < k; j++) l.push({ type: 'straat', groep: sl[g], naam: 'Plek ' + sl[g] + j, ico: '🏠', prijs: heelTussen(1, 50) * 10, huur: heelTussen(0, 80) }); });
+    for (let k = 0; k < bus; k++) l.push({ type: 'special', naam: 'Bus ' + k, ico: '🚌', prijs: 150 });
+    for (let k = 0; k < kaart; k++) l.push({ type: 'kaart', stapel: k === 0 ? 'herinnering' : k === 1 ? 'verrassing' : kies(BORD.STAPELS), naam: 'Kaart', ico: '🎁' });
+    for (let k = 0; k < geldv; k++) l.push(Math.random() < 0.5 ? { type: 'belasting', naam: 'Betalen', ico: '💝', bedrag: heelTussen(0, 30) * 10 } : { type: 'bonus', naam: 'Krijgen', ico: '💰', bedrag: heelTussen(0, 30) * 10 });
+    for (let i = l.length - 1; i > 0; i--) { const j = heelTussen(0, i); [l[i], l[j]] = [l[j], l[i]]; }
+    const hoek = BORD.hoeken(n);
+    return { vakken: Array.from({ length: n }, (x, i) => { const h = hoek.find(q => q.i === i); return h ? { type: h.type, naam: h.naam, ico: h.ico } : l.shift(); }), groepen };
+  }
+  throw new Error('geen bord gevonden');
+}
+function bordTests() {
+  // het voorstel bij 32 is precies het bord uit config.js, en elk voorstel is geldig
+  eis(JSON.stringify(BORD.voorstel(32).vakken) === JSON.stringify(C.vakken) && JSON.stringify(BORD.voorstel(32).groepen) === JSON.stringify(C.groepen), 'bord: het voorstel van 32 is het gewone bord');
+  eis(BORD.voorstel(28) === null, 'bord: geen voorstel voor een grootte die niet bestaat');
+  BORD.GROOTTES.forEach(n => {
+    const b = BORD.voorstel(n);
+    eis(b.vakken.length === n && !BORD.controleer(b.vakken, b.groepen).length, `bord: voorstel ${n} is geldig: ${JSON.stringify(BORD.controleer(b.vakken, b.groepen))}`);
+    metBord(b, () => {
+      eis(N === n && T.N === n && C.vakken.length === n && !T.bordFout.length && C.afwasVak === n / 4 && C.vakken[n / 4].type === 'afwas', `bord ${n}: ligt er`);
+      eis(C.startGeld === b.startGeld && C.salaris === b.salaris && C.maxRondes === b.maxRondes, `bord ${n}: getallen uit het voorstel`);
+      // de kaarten uit config.js wijzen op elk bord naar dezelfde hoek
+      Object.values(C.kaarten).flat().filter(k => k.naar != null).forEach(k => eis(C.vakken[k.naar] && (n === 32 || ['start', 'pot'].includes(C.vakken[k.naar].type)), `bord ${n}: kaart "${k.tekst}" gaat naar vak ${k.naar}`));
+      if (n !== 32) nieuweTests();
+    });
+  });
+  eis(N === 32 && C.vakken.length === 32 && !T.bordFout.length, 'bord: daarna ligt het gewone bord er weer');
+
+  // het nieuwe vak waar je geld krijgt
+  const b40 = BORD.voorstel(40), bon = b40.vakken.findIndex(v => v.type === 'bonus');
+  metBord({ ...b40, gebeurtenissen: false, miniElke: 0 }, () => {
+    const S = nieuw(2, 0); P(0).pos = bon - 3; gooi('p0', 1, 2);
+    eis(P(0).cash === C.startGeld + C.vakken[bon].bedrag && S.stage === 'done' && S.fx.lijst.length === 1 && S.fx.lijst[0].r === 'bonus' && S.fx.lijst[0].vak === bon, 'bonus: je krijgt het bedrag van de bank');
+    controleer('bonus');
+  });
+  // een kaart die naar zijn eigen kaartvak stuurt, mag het spel niet laten vastlopen
+  metBord({ kaarten: { herinnering: [{ tekst: 'rondje', naar: 2 }], verrassing: [{ tekst: 'terug', stappen: -9 }] }, gebeurtenissen: false, miniElke: 0 }, () => {
+    for (let k = 0; k < 20; k++) { const S = nieuw(2, 0); P(0).pos = 31; gooi('p0', 1, 2); eis(P(0).pos === 2 && S.zet.via.length <= 4 && !T.handel.mis, 'kaart: naar zichzelf stopt na een paar keer'); controleer('kaart naar kaart'); }
+  });
+
+  // willekeurige maar geldige indelingen: elk potje loopt af, met en zonder rondelimiet
+  let potjes = 0, grootst = 0;
+  BORD.GROOTTES.forEach(n => {
+    for (let k = 0; k < (MEET ? 60 : 20) && fouten <= 5; k++) {
+      const b = willekeurigBord(n), mis = BORD.controleer(b.vakken, b.groepen);
+      eis(!mis.length, `willekeurig bord ${n}: ${JSON.stringify(mis)}`);
+      metBord(b, () => {
+        eis(!T.bordFout.length && N === n, `willekeurig bord ${n}: ligt er`);
+        const x = potje(2 + k % 5, `bord ${n}/${k}`, k % 4 ? 12 : 0, () => { grootst = Math.max(grootst, JSON.stringify(T.S).length); });
+        eis(x.uitgespeeld && (k % 4 === 0 || x.rondes <= 12), `willekeurig bord ${n}/${k}: niet uitgespeeld na ${x.rondes} rondes`); potjes++;
+      });
+    }
+  });
+
+  // ook met de langste namen, lange kaartteksten en een vol bord van 40 blijft de rondgestuurde stand klein
+  let vol = 0; const L = BORD.voorstel(40), lang = (t, n) => (t + ' ').repeat(n).slice(0, n); L.vakken.forEach((v, i) => { v.naam = lang('Plek met een hele lange naam ' + i, 90); });
+  metBord({ ...L, kaarten: { herinnering: [{ tekst: lang('Weet je nog', 600), geld: 10 }, { tekst: lang('Allemaal betalen', 600), iedereen: 5 }], verrassing: [{ tekst: lang('Verrassing!', 600), stappen: 1 }] } }, () => {
+    for (let k = 0; k < 6; k++) {
+      nieuw(6, 20); T.S.players.forEach((p, i) => { p.name = lang('Naam' + i, 16).replace(/ /g, 'x'); });
+      C.vakken.forEach((v, i) => { if (v.prijs) { T.S.owner[i] = 'p' + i % 6; } });
+      for (let z = 0; z < 700 && T.S.phase === 'play' && fouten <= 5; z++) { botZet('vol bord', { veilingen: 0, ruilen: 0, failliet: 0 }); vol = Math.max(vol, JSON.stringify(T.S).length); if (z % 10 === 0) controleer('vol bord van 40'); }
+    }
+  });
+  eis(vol < 8000, `de stand met lange teksten is te groot: ${vol} tekens`);
+
+  // wat er mist wordt aangevuld, wat er staat blijft staan
+  const kaal = BORD.voorstel(24); kaal.vakken.forEach(v => { if (v.type === 'straat') { delete v.prijs; delete v.huur; } if (v.bedrag) delete v.bedrag; }); delete kaal.vakken[1].naam; kaal.vakken[3].prijs = 'abc'; kaal.vakken[4].prijs = 170;
+  metBord(kaal, () => { eis(!T.bordFout.length && C.vakken.every(v => v.naam && (v.type !== 'straat' || (v.prijs > 0 && v.huur > 0)) && (v.type !== 'belasting' || v.bedrag === 100)) && C.vakken[4].prijs === 170, 'bord: ontbrekende prijzen, bedragen en namen worden ingevuld'); eis(potje(4, 'kaal bord', 8).uitgespeeld, 'kaal bord: uitgespeeld'); });
+
+  // ongeldige borden: een duidelijke zin per fout, en het spel legt het gewone bord neer en houdt de rest van de editie
+  const met = (n, f) => { const b = BORD.voorstel(n); f(b.vakken, b); return b; }, plekken = v => v.map((x, i) => i).filter(i => v[i].type === 'straat');
+  const KAPOT = [
+    ['geen lijst', { vakken: 'x' }], ['null', { vakken: null }], ['leeg', { vakken: [] }], ['28 vakken', met(32, v => v.splice(28))], ['33 vakken', met(32, v => v.push({ type: 'pot', naam: 'x' }))],
+    ['lege plaats', met(32, v => { v[5] = null; })], ['getal', met(32, v => { v[5] = 7; })], ['onbekende soort', met(24, v => { v[2].type = 'gevangenis'; })], ['soort uit het prototype', met(24, v => { v[2].type = 'constructor'; })],
+    ['geen soort', met(40, v => { delete v[9].type; })], ['verkeerde hoek', met(40, v => { v[10] = { type: 'kaart', stapel: 'verrassing', naam: 'x' }; })], ['hoek ertussen', met(32, v => { v[2] = { type: 'pot', naam: 'x' }; })],
+    ['straat zonder kleur', met(32, v => { delete v[1].groep; })], ['onbekende kleur', met(32, v => { v[1].groep = 'Z'; })], ['kleur uit het prototype', met(32, v => { v[1].groep = 'toString'; })], ['geen kleuren', met(32, (v, b) => { delete b.groepen; b.groepen = null; })],
+    ['een plek van een kleur', met(24, v => { v[1].groep = 'B'; v[3].groep = 'C'; })], ['vijf van een kleur', met(40, v => { plekken(v).slice(0, 5).forEach(i => { v[i].groep = 'A'; }); })],
+    ['twee kleuren', met(24, v => { plekken(v).forEach((i, k) => { if (k < 8) v[i].groep = k < 4 ? 'A' : 'B'; else v[i] = { type: 'special', naam: 'x', prijs: 100 }; }); })],
+    ['te weinig plekken', met(40, v => { plekken(v).slice(4).forEach(i => { v[i] = { type: 'kaart', stapel: 'verrassing', naam: 'x' }; }); })], ['te veel voertuigen', met(32, v => { v[2] = { type: 'special', naam: 'x', prijs: 150 }; })],
+    ['geen herinnering', met(24, v => { v.forEach(x => { if (x.type === 'kaart') x.stapel = 'verrassing'; }); })], ['stapel onbekend', met(24, v => { v[2].stapel = 'iets'; })], ['te veel geldvakken', met(24, v => { [1, 3, 5].forEach(i => { v[i] = { type: 'bonus', naam: 'x', bedrag: 10 }; }); })]
+  ];
+  KAPOT.forEach(([wat, b]) => {
+    const l = BORD.controleer(b.vakken, b.groepen), n = Array.isArray(b.vakken) ? b.vakken.length : 0;
+    eis(l.length > 0 && l.every(f => /^[A-Z].{15,200}\.$/.test(f.tekst) && !/undefined|null|NaN|object/.test(f.tekst) && (f.vak === undefined || (f.vak >= 0 && f.vak < n))), `ongeldig bord (${wat}): ${JSON.stringify(l)}`);
+    const e = { ...kopie(b), titel: 'Eigen titel', startGeld: 900, kaarten: { herinnering: [{ tekst: 'pot', naar: n / 2 }, { tekst: 'plek', naar: 3 }, { tekst: 'geld', geld: 5 }], verrassing: [{ tekst: 'plek', naar: 5 }] } };
+    metBord(e, () => {
+      eis(T.bordFout.length > 0 && N === 32 && JSON.stringify(C.vakken) === JSON.stringify(BORD.voorstel(32).vakken), `ongeldig bord (${wat}): het gewone bord ligt er`);
+      eis(C.titel === 'Eigen titel' && C.startGeld === 900, `ongeldig bord (${wat}): de rest van de editie blijft`);
+      const h = C.kaarten.herinnering; eis(!h.some(k => k.tekst === 'plek') && h.some(k => k.geld === 5) && C.kaarten.verrassing.length > 0 && C.kaarten.verrassing.every(k => k.tekst !== 'plek'), `ongeldig bord (${wat}): kaarten naar een verdwenen vak vallen af`);
+      if ([24, 32, 40].includes(n)) eis(h.some(k => k.tekst === 'pot' && k.naar === 16), `ongeldig bord (${wat}): een kaart naar een hoek gaat mee`);
+      eis(potje(3, 'na ongeldig bord: ' + wat, 6).uitgespeeld, `ongeldig bord (${wat}): het spel is gewoon te spelen`);
+    });
+  });
+  // complete onzin als editie: er blijft altijd iets speelbaars over
+  [null, 5, 'x', [], [1], { groepen: 5 }, { groepen: { A: null, B: 5, C: [] } }, { kaarten: 'x' }, { kaarten: [] }, { kaarten: { herinnering: 5, verrassing: [null] } }, { munt: '<img src=x onerror=alert(1)>', titel: 5, upgradeNaam: {} }, { startGeld: 'veel', salaris: null }, { upgradeFactor: 'x', specialHuur: [1] }, JSON.parse('{"__proto__":{"vakken":[]},"constructor":5}'), { vakken: BORD.voorstel(24).vakken }]
+    .forEach(e => metBord(e, () => {
+      eis(!BORD.controleer(C.vakken, C.groepen).length && typeof C.titel === 'string' && !/[<>&"']/.test(C.munt) && Number.isFinite(C.startGeld) && Object.getPrototypeOf(C) === Object.getPrototypeOf(BORD.voorstel(24)) , `onzin-editie ${JSON.stringify(e)}: blijft speelbaar`);
+      eis(potje(3, 'onzin-editie ' + JSON.stringify(e).slice(0, 60), 6).uitgespeeld, `onzin-editie ${JSON.stringify(e).slice(0, 60)}: uitgespeeld`);
+    }));
+  // een bewaard spel gaat alleen verder op het bord waar het op begon
+  const oud = kopie(nieuw(3, 12)); eis(T.pastOpBord(oud), 'bewaard spel: past op hetzelfde bord'); delete oud.bord; eis(T.pastOpBord(oud), 'bewaard spel van voor deze versie: hoort bij het gewone bord');
+  metBord(BORD.voorstel(24), () => { eis(!T.pastOpBord(oud), 'bewaard spel: past niet op een ander bord'); eis(T.pastOpBord(kopie(nieuw(2, 5))), 'bewaard spel: wel op zijn eigen bord van 24'); });
+  [null, {}, { players: 5 }, { players: [null] }, { players: [{ pos: 99 }] }].forEach(x => eis(!T.pastOpBord(x), `bewaard spel: ${JSON.stringify(x)} wordt geweigerd`));
+
+  // eigen spelers: altijd zes, leesbaar en uit elkaar te houden; wat goed is blijft
+  metBord({}, () => eis(!('spelers' in C), 'spelers: zonder het veld blijft alles zoals het was'));
+  const goed = ['petrol', 'framboos', 'bruin', 'olijf', 'indigo', 'rood'].map((naam, k) => ({ kleur: BORD.SPELERKLEUREN.find(q => q.naam === naam).kleur, pion: BORD.PIONNEN[6 + k].id }));
+  metBord({ spelers: goed }, () => eis(JSON.stringify(C.spelers) === JSON.stringify(goed), 'spelers: goede keuzes blijven precies staan'));
+  [5, 'x', null, {}, [], [null], [5, 'x'], Array(9).fill({ kleur: '#ffffff', pion: '<img>' }), [{ kleur: 'red', pion: 'kroon' }], Array(6).fill({ kleur: '#c0182f', pion: 'kroon' })].forEach(l => metBord({ spelers: l }, () => {
+    if (!Array.isArray(l) || !l.length) return eis(!('spelers' in C), `spelers ${JSON.stringify(l)}: geen lijst telt niet mee`);
+    const s = C.spelers; eis(s.length === 6 && s.every((a, i) => /^#[0-9a-f]{6}$/.test(a.kleur) && BORD.contrastWit(a.kleur) >= 4.5 && BORD.PIONNEN.some(p => p.id === a.pion) && s.every((b, j) => i === j || BORD.afstand(a.kleur, b.kleur) >= 8)), `spelers ${JSON.stringify(l).slice(0, 60)}: ${JSON.stringify(s)}`);
+  }));
+  BORD.PIONNEN.forEach(p => eis(/^<svg viewBox="0 0 24 24" aria-hidden="true">(<path d="[MmLlHhVvCcSsAaZz0-9 .-]+" fill="currentColor"\/>)+<\/svg>$/.test(BORD.pionSvg(p.id)), `pion ${p.id}: een gewone tekening`));
+  return { potjes, grootst, vol, kapot: KAPOT.length };
+}
+
 // ---------------------------------------------------------------- uitvoeren
 // de losse basisregels los van gebeurtenissen en minispelen; die hebben hun eigen tests
 const aan = { gebeurtenissen: C.gebeurtenissen, miniElke: C.miniElke, potStart: C.potStart };
 Object.assign(C, { gebeurtenissen: false, miniElke: 0, potStart: 0 });
-regelTests();
+if (!process.env.JUB_BORD) regelTests();
 Object.assign(C, aan);
-if (!process.env.JUB_CFG) { nieuweTests(); editieTests(); }
+let borden = null;
+if (!process.env.JUB_CFG && !process.env.JUB_BORD) { nieuweTests(); editieTests(); borden = bordTests(); }
 if (process.argv.includes('los')) { console.log(fouten ? fouten + ' FOUTEN' : 'Losse regels: in orde'); process.exit(fouten ? 1 : 0); }
 console.log(fouten ? 'Losse regels: FOUTEN' : 'Losse regels: in orde');
 const std = C.maxRondes, metLimiet = reeks(MEET ? 500 : 60, std), zonder = reeks(MEET ? 500 : 40, 0);
@@ -810,6 +948,7 @@ const alle = [...metLimiet, ...zonder], gem = k => Math.round(alle.reduce((s, x)
 console.log(`Gemiddeld per potje: ${gem('zetten')} acties, ${gem('veilingen')} veilingen, ${gem('ruilen')} ruilvoorstellen, ${gem('troeven')} troeven`);
 eis(gem('troeven') > 3 && gem('minis') > 3, 'potjes: troeven en minispelen worden gespeeld');
 if (!process.env.JUB_CFG) console.log(`Keuzepotjes: ${keuzePotjes(30)} potjes met troeven, gebeurtenissen en minispelen uit; allemaal uitgespeeld`);
+if (borden) console.log(`Andere borden: ${borden.potjes} potjes op willekeurige indelingen van 24, 32 en 40 vakken uitgespeeld, ${borden.kapot} ongeldige borden netjes opgevangen; grootste stand ${borden.grootst} tekens, met de langste namen ${borden.vol}`);
 const rm = rommelTest(MEET ? 60 : 25);
 eis(rm.gegooid > 500, 'onzin-test: het spel kwam niet op gang');
 console.log(`Onzin-test: ${rm.acties} willekeurige en kapotte acties tussen ${rm.gegooid} worpen door; de stand bleef geldig`);

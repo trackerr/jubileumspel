@@ -1,23 +1,39 @@
 'use strict';
 // Jubileumspel - spelregels. De spelleider (host) houdt de spelstand S bij; andere spelers sturen acties
 // naar handel(). Dit bestand raakt het scherm niet aan en is los te testen (zie test-regels.js).
-const VERSIE = 'v24';
-// Een editie (titel, vakken, kaarten) komt uit de maker of van de spelleider. Tekst wordt ontdaan van
-// html-tekens en kleuren worden gecontroleerd, zodat een editie nooit code kan bevatten.
+const VERSIE = 'v25';
+// Een editie (titel, vakken, kaarten) komt uit de maker of van de spelleider. Hier wordt hij nagekeken: wat niet klopt valt
+// terug op de standaard, zodat er altijd iets speelbaars overblijft. Tekst blijft precies zoals hij is ingevuld, ook < en >;
+// het scherm zet hem altijd als tekst neer (esc() of textContent), dus een editie kan nooit code uitvoeren.
 const FOTO_DATA = /^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+\/=]+$/;
 const TAFELKLEUREN = ['turkoois', 'nachtblauw', 'bosgroen', 'pruim'], MINI_SOORTEN = ['quiz', 'kaarsjes', 'stop', 'onthoud', 'ballon'];
+const isVak = x => !!x && typeof x === 'object' && !Array.isArray(x), kopie = x => JSON.parse(JSON.stringify(x));
+const isGetal = x => (typeof x === 'number' || (typeof x === 'string' && x.trim() !== '')) && Number.isFinite(+x);
+const NAAMLANG = 60;      // langer past nergens, en de namen staan ook in de rondgestuurde spelstand
 function schoon(c) {
-  const w = x => typeof x === 'string' ? x.replace(/[<>]/g, '')
-    : Array.isArray(x) ? x.map(w)
-    : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k.replace(/[^\w]/g, ''), w(v)])) : x;
-  const r = w(c);
-  Object.values(r.groepen || {}).forEach(g => { if (!/^#[0-9a-fA-F]{3,8}$/.test(g.kleur)) g.kleur = '#888888'; g.upgrade = +g.upgrade || 50; });
+  const w = x => Array.isArray(x) ? x.map(w)
+    : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k.replace(/[^\w]/g, ''), w(v)]).filter(([k]) => k && !['__proto__', 'constructor', 'prototype'].includes(k))) : x;
+  const r = w(isVak(c) ? c : {});
+  // teksten en getallen die het spel overal gebruikt; staat er iets anders, dan telt het veld niet mee
+  ['titel', 'ondertitel', 'upgradeNaam', 'munt'].forEach(k => { if (k in r && typeof r[k] !== 'string') { if (typeof r[k] === 'number') r[k] = String(r[k]); else delete r[k]; } });
+  if ('munt' in r) r.munt = r.munt.replace(/[<>&"'`]/g, '').slice(0, 6);      // staat overal vlak voor een getal
+  ['startGeld', 'salaris'].forEach(k => { if (k in r) { if (isGetal(r[k])) r[k] = Math.max(0, Math.round(+r[k])); else delete r[k]; } });
+  ['upgradeFactor', 'specialHuur'].forEach(k => { if (k in r && !(Array.isArray(r[k]) && r[k].length >= 4 && r[k].every(isGetal))) delete r[k]; else if (k in r) r[k] = r[k].slice(0, 4).map(Number); });
+  if ('groepen' in r) {
+    if (!isVak(r.groepen)) r.groepen = {};
+    Object.entries(r.groepen).forEach(([k, g]) => { if (!isVak(g)) { delete r.groepen[k]; return; } if (!/^#[0-9a-fA-F]{3,8}$/.test(g.kleur)) g.kleur = '#888888'; g.upgrade = +g.upgrade || 50; if ('naam' in g && typeof g.naam !== 'string') g.naam = ''; });
+  }
   // een foto in een kaart mag een plaatje in de editie zelf zijn (data:), maar dan alleen een echt plaatje
+  if ('kaarten' in r && !isVak(r.kaarten)) delete r.kaarten;
   Object.values(r.kaarten || {}).forEach(l => { if (Array.isArray(l)) l.forEach(k => { if (k && typeof k === 'object' && 'foto' in k && (typeof k.foto !== 'string' || (/^\s*data:/i.test(k.foto) && !FOTO_DATA.test(k.foto)))) k.foto = ''; }); });
-  (r.vakken || []).forEach(v => { if ('prijs' in v) v.prijs = Math.max(0, +v.prijs || 0); if ('huur' in v) v.huur = Math.max(0, +v.huur || 0); if ('bedrag' in v) v.bedrag = Math.max(0, +v.bedrag || 0); });
+  if (Array.isArray(r.vakken)) r.vakken.forEach(v => {
+    if (!isVak(v)) return;
+    ['prijs', 'huur', 'bedrag'].forEach(k => { if (k in v) { if (isGetal(v[k])) v[k] = Math.max(0, +v[k]); else delete v[k]; } });
+    ['naam', 'kort', 'ico'].forEach(k => { if (k in v) { if (typeof v[k] === 'number') v[k] = String(v[k]); if (typeof v[k] !== 'string') delete v[k]; else v[k] = v[k].slice(0, NAAMLANG); } });
+  });
   if ('quiz' in r) r.quiz = schoneQuiz(r.quiz);
   // aankleding en keuzes van de maker; wat er niet in staat blijft weg, wat niet klopt valt terug op de standaard
-  const vak = x => x && typeof x === 'object' && !Array.isArray(x) ? x : {};
+  const vak = x => isVak(x) ? x : {};
   if ('uiterlijk' in r) { r.uiterlijk = vak(r.uiterlijk); if (!TAFELKLEUREN.includes(r.uiterlijk.tafel)) r.uiterlijk.tafel = 'turkoois'; }
   if ('feest' in r) {
     const f = r.feest = vak(r.feest);
@@ -27,11 +43,13 @@ function schoon(c) {
   ['minispellen', 'troevenUit', 'gebeurtenissenUit'].forEach(k => {
     if (k in r) r[k] = [...new Set(Array.isArray(r[k]) ? r[k].filter(x => typeof x === 'string' && /^\w{1,20}$/.test(x) && (k !== 'minispellen' || MINI_SOORTEN.includes(x))) : [])].slice(0, 30);
   });
+  // pionnen en spelerskleuren: zes bruikbare spelers, of niets (dan is alles zoals het altijd was)
+  if ('spelers' in r) { if (Array.isArray(r.spelers) && r.spelers.length) r.spelers = BORD.spelers(r.spelers).lijst; else delete r.spelers; }
   return r;
 }
 // Quizvragen: alleen complete vragen met 2 tot 4 antwoorden blijven over, ingekort zodat ze op een telefoon passen.
 function schoneQuiz(l) {
-  const kort = (x, n) => (typeof x === 'string' || typeof x === 'number' ? String(x) : '').replace(/[<>]/g, '').trim().slice(0, n);
+  const kort = (x, n) => (typeof x === 'string' || typeof x === 'number' ? String(x) : '').trim().slice(0, n);
   return (Array.isArray(l) ? l.slice(0, 100) : []).map(q => {
     if (!q || typeof q !== 'object' || !Array.isArray(q.opties)) return null;
     const goed = q.goed == null || q.goed === '' ? NaN : +q.goed, juist = Number.isInteger(goed) ? kort(q.opties[goed], 60) : '';
@@ -39,30 +57,71 @@ function schoneQuiz(l) {
     return vraag && opties.length >= 2 && opties.includes(juist) ? { vraag, opties, goed: opties.indexOf(juist) } : null;
   }).filter(Boolean);
 }
+// Kaarten met 'naar' wijzen naar een vaknummer. Komt er een ander bord onder te liggen, dan gaat een kaart naar een hoek mee
+// naar dezelfde hoek; een kaart naar een gewoon vak zou ergens anders uitkomen en valt af.
+function kaartenNaarBord(kaarten, n1, n2) {
+  const uit = {};
+  Object.entries(kaarten || {}).forEach(([naam, l]) => {
+    uit[naam] = !Array.isArray(l) ? l : l.map(k => {
+      if (!k || k.naar == null) return k;
+      const hoek = BORD.GROOTTES.includes(n1) && isGetal(k.naar) && +k.naar >= 0 && +k.naar < n1 && +k.naar % (n1 / 4) === 0;
+      return hoek ? Object.assign({}, k, { naar: +k.naar / n1 * n2 }) : null;
+    }).filter((k, i) => k || !l[i]);
+  });
+  return uit;
+}
+// Van een aangeleverde editie iets speelbaars maken, op de basis van config.js. fout = wat er mis is met het bord (leeg = goed);
+// dan ligt het standaardbord er, met zijn eigen kleuren, en blijft de rest van de editie gewoon staan.
+function maakEditie(e, basis) {
+  const eigen = schoon(e), r = Object.assign({}, kopie(basis), eigen), st = () => (BORD.controleer(basis.vakken, basis.groepen).length ? BORD.voorstel(32) : kopie(basis));
+  const fout = BORD.controleer(r.vakken, r.groepen), n1 = Array.isArray(r.vakken) ? r.vakken.length : 0;
+  if (fout.length) { const s = st(); r.vakken = s.vakken; r.groepen = s.groepen; }
+  const n = r.vakken.length, heel = l => Array.isArray(l) && l.some(isVak);
+  if (!isVak(r.kaarten)) r.kaarten = {};
+  if (eigen.kaarten) { if (fout.length) r.kaarten = kaartenNaarBord(r.kaarten, n1, n); }
+  else if (basis.vakken.length !== n) r.kaarten = kaartenNaarBord(r.kaarten, basis.vakken.length, n);      // eigen bord, maar de kaarten van het gewone spel
+  BORD.STAPELS.forEach(k => { if (!heel(r.kaarten[k])) r.kaarten[k] = kaartenNaarBord(basis.kaarten, basis.vakken.length, n)[k] || []; });
+  BORD.vulAan(r.vakken, r.groepen);
+  r.afwasVak = r.vakken.findIndex(v => v.type === 'afwas');
+  return { editie: r, fout };
+}
+const BASIS_EDITIE = schoon(window.SPEL);      // zoals hij in config.js staat
+let bordFout = [];                             // waarom het bord van de editie niet gebruikt kon worden; het scherm meldt het
 (function laadEditie() {
-  const basis = window.SPEL;
-  try {
-    const e = JSON.parse(localStorage.jubEditie || 'null');
-    if (e && Array.isArray(e.vakken) && e.vakken.length === basis.vakken.length) Object.assign(basis, e);
-  } catch (e) {}
-  window.SPEL = schoon(basis);
+  let e = null;
+  try { e = JSON.parse(localStorage.jubEditie || 'null'); } catch (x) {}
+  const r = maakEditie(isVak(e) ? e : {}, BASIS_EDITIE);
+  window.SPEL = r.editie; bordFout = r.fout;
 })();
 const C = window.SPEL;
 const geld = n => (n < 0 ? '-' : '') + C.munt + Math.abs(n);
 const rnd = () => 1 + Math.floor(Math.random() * 6);
-const N = C.vakken.length;
+let N = C.vakken.length;
+// Een gast krijgt de editie van de spelleider pas binnen als het spel al loopt: C houdt zijn plek, de inhoud wordt vervangen.
+function zetEditie(e) {
+  const r = maakEditie(e, BASIS_EDITIE);
+  Object.keys(C).forEach(k => { delete C[k]; });
+  Object.assign(C, r.editie); N = C.vakken.length; bordFout = r.fout;
+}
+// Kort merkteken van de indeling. Het gaat mee in de spelstand, zodat een bewaard spel nooit op een ander bord verder gaat.
+const merkVan = vakken => { let h = 7; vakken.forEach(v => { const t = v.type + (v.groep || ''); for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) >>> 0; }); return vakken.length + '-' + h.toString(36); };
+const bordMerk = () => merkVan(C.vakken);
+// Een bewaarde stand van voor deze regel heeft geen merkteken: die hoort bij het gewone bord van 32.
+const pastOpBord = st => !!st && Array.isArray(st.players) && (st.bord || merkVan(BORD.voorstel(32).vakken)) === bordMerk() && st.players.every(p => p && Number.isInteger(p.pos) && p.pos >= 0 && p.pos < N);
 let S = null;          // spelstand (alleen bij de host)
 
 // ---------------------------------------------------------------- spelregels (host)
 // Getallen uit de editie, met een standaard voor edities die van voor deze regel zijn.
 const getal = (k, d) => Number.isFinite(+C[k]) && C[k] !== '' && C[k] != null ? +C[k] : d;
 function nieuweStand(hostId) {
-  return { phase: 'lobby', host: hostId, players: [], owner: {}, level: {}, turn: 0, stage: 'roll', again: false,
+  return { phase: 'lobby', host: hostId, bord: bordMerk(), players: [], owner: {}, level: {}, turn: 0, stage: 'roll', again: false,
     doubles: 0, dice: [1, 1], trade: null, auction: null, log: [], card: null, rollSeq: 0, cardSeq: 0, winner: null,
     pot: Math.max(0, getal('potStart', 100)), gebeurtenis: null, mini: null, miniSeq: 0, troefOp: false, schud: {},
     ronde: 1, maxRondes: Math.max(0, Math.floor(getal('maxRondes', 12))), stapels: {}, eind: null, zet: null, fx: null };
 }
-const log = t => { S.log.push(t); if (S.log.length > 30) S.log.shift(); };
+// Het logboek reist mee in de spelstand en die moet klein blijven, ook met lange namen: oude regels gaan er dan eerder af.
+const kortAf = (t, n) => (t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t);
+const log = t => { S.log.push(kortAf(t, 300)); while (S.log.length > 30 || (S.log.length > 8 && S.log.reduce((n, x) => n + x.length, 0) > 3500)) S.log.shift(); };
 const actief = () => S.players.filter(p => !p.bankrupt);
 const speler = id => S.players.find(p => p.id === id);
 const vakkenVan = (st, pid) => C.vakken.map((v, i) => i).filter(i => st.owner[i] === pid);
@@ -316,7 +375,7 @@ function betaal(p, bedrag, aan, r, vak) {
 }
 // Elke geldwijziging loopt via boek(): het bedrag gaat erbij of eraf en de reden wordt genoteerd. Na de actie staat
 // het lijstje in S.fx (alleen van de laatste actie), zodat elk toestel kan vertellen waarom iemands geld veranderde.
-// r: start | steun | huur | kaart | pot | koop | veiling | ruil | afkoop | slinger | verkoop | doorstart | failliet | mini | troef | gebeurtenis
+// r: start | steun | huur | kaart | pot | bonus | koop | veiling | ruil | afkoop | slinger | verkoop | doorstart | failliet | mini | troef | gebeurtenis
 let fxNu = [];
 function boek(p, d, r, extra) {
   if (!d) return;
@@ -330,7 +389,7 @@ const sprong = o => { if (S.zet) S.zet.via.push(o); };
 const veilTijd = () => Math.max(5, Math.floor(getal('veilTijd', 20)));
 
 function naarAfwas(p) {
-  p.pos = Number.isInteger(C.afwasVak) && C.vakken[C.afwasVak] ? C.afwasVak : 0; p.skip = 1; S.again = false; S.doubles = 0;
+  p.pos = Math.max(0, C.vakken.findIndex(v => v.type === 'afwas')); p.skip = 1; S.again = false; S.doubles = 0;
   sprong({ naar: p.pos, hoe: 'afwas' });
   log(`${p.name} moet naar de afwasdienst en slaat een beurt over`);
 }
@@ -339,7 +398,7 @@ function salaris(p) {
   const steun = getal('steun', 100), rest = actief().filter(q => q !== p);
   const laatste = steun > 0 && rest.length > 0 && rest.every(q => vermogen(S, q.id) > vermogen(S, p.id));
   boek(p, C.salaris, 'start'); if (laatste) boek(p, steun, 'steun');
-  log(`${p.name} komt langs Start: +${geld(C.salaris)}${laatste ? ` en ${geld(steun)} steun voor de hekkensluiter` : ''}`);
+  log(`${p.name} komt langs ${C.vakken[0].naam}: +${geld(C.salaris)}${laatste ? ` en ${geld(steun)} steun voor de hekkensluiter` : ''}`);
   troefLog(p, '');
 }
 function stap(p, n, diep) {
@@ -378,6 +437,9 @@ function land(p, diep = 0) {
   else if (v.type === 'belasting') {
     betaal(p, v.bedrag, null, 'pot', i); S.pot += v.bedrag;
     log(`${p.name} stort ${geld(v.bedrag)} in de cadeaupot`);
+  } else if (v.type === 'bonus') {
+    boek(p, v.bedrag, 'bonus', { vak: i });
+    log(`${p.name} krijgt ${geld(v.bedrag)} (${v.naam})`);
   } else if (v.type === 'pot') {
     if (S.pot > 0) { log(`${p.name} wint de cadeaupot: +${geld(S.pot)}!`); winPot(p, i); }
     else log(`${p.name} viert feest in ${v.naam}`);
@@ -402,7 +464,7 @@ function trek(p, stapel, diep) {
   if (!Array.isArray(set) || !set.length) return;
   const i = pakKaart(stapel, set.length), k = set[i] || {}, bedrag = +k.geld || 0, rondje = +k.iedereen || 0, stappen = Math.trunc(+k.stappen || 0);
   S.card = { seq: ++S.cardSeq, stapel, i, wie: p.name };
-  log(`${p.name} trekt een kaart: ${kaartTekst(k)}`);
+  log(`${p.name} trekt een kaart: ${kortAf(kaartTekst(k), 200)}`);
   if (bedrag > 0) boek(p, bedrag, 'kaart');
   if (bedrag < 0) { betaal(p, -bedrag, null, 'kaart'); S.pot -= bedrag; }
   if (rondje) actief().forEach(q => { if (q !== p) { if (rondje > 0) betaal(q, rondje, p, 'kaart'); else betaal(p, -rondje, q, 'kaart'); } });
@@ -410,7 +472,9 @@ function trek(p, stapel, diep) {
   // de sprong onthoudt welke kaart hem veroorzaakte, zodat het scherm die kaart kan tonen voordat de pion verder gaat
   const kaart = [stapel, i];
   if (k.afwas) { naarAfwas(p); if (S.zet && S.zet.via.length) S.zet.via[S.zet.via.length - 1].kaart = kaart; }
-  else if (k.naar != null) { if (Number.isInteger(+k.naar) && C.vakken[+k.naar]) { sprong({ naar: +k.naar, hoe: 'kaart', kaart }); ganaar(p, +k.naar, diep + 1); } }
+  else if (k.naar != null) {
+    // een kaart die naar een kaartvak stuurt mag, maar niet eindeloos
+    if (Number.isInteger(+k.naar) && C.vakken[+k.naar] && (diep < 3 || C.vakken[+k.naar].type !== 'kaart')) { sprong({ naar: +k.naar, hoe: 'kaart', kaart }); ganaar(p, +k.naar, diep + 1); } }
   else if (stappen && diep < 3) { sprong({ stappen, hoe: 'kaart', kaart }); stap(p, stappen, diep + 1); }
 }
 // ---- veiling: wie een vrije plek niet koopt, laat hem veilen onder alle spelers

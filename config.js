@@ -21,7 +21,7 @@ window.SPEL = {
   miniPrijs: [150, 100, 50],    // prijzen voor de beste scores; alleen de bovenste helft krijgt een prijs, de winnaar ook een troef, de hekkensluiter dubbel
   uitkoopKeer: 1.5,             // troef Gouden handdruk: zoveel keer de prijs betaal je de eigenaar
   slingerVanaf: 2,     // zoveel plekken van een kleur heb je nodig om slingers op te hangen
-  afwasVak: 8,
+  afwasVak: 8,         // rekent het spel zelf uit
   upgradeNaam: 'slinger',
   upgradeFactor: [2.5, 4.5, 6.5, 9],     // huur x factor bij 1-4 slingers
   specialHuur: [25, 50, 100, 200],     // huur bij 1-4 voertuigen in bezit
@@ -33,7 +33,11 @@ window.SPEL = {
   //   troevenUit: ['graai'],              // deze troeven doen niet mee: stuur, vrijkaart, nogeen, taxi, feest, slinger, losknoop, corvee, graai, uitkoop
   //   gebeurtenissenUit: ['veildag'],     // deze gebeurtenissen niet: rommelmarkt, openhuis, drukte, veildag, ruilbeurs, jackpot, cadeautjes, rondje, stoelendans, taxatie
 
-  // De zes kleuren. Met naam: 'De jaren tachtig' erbij staat die naam boven de plekken van die kleur (bij Plekken en Bezit).
+  // Pionnen en spelerskleuren, voor de zes plaatsen aan tafel (wie het eerst meedoet krijgt de eerste). Weglaten mag; dan is het zoals altijd.
+  //   spelers: [{ kleur: '#c0182f', pion: 'feesthoed' }, { kleur: '#1a8560', pion: 'hogehoed' }, ... zes stuks],
+  //   pionnen: feesthoed, hogehoed, kroon, pet, muts, strik, koksmuts, strohoed, bloemen, oren, koptelefoon, tovenaar
+
+  // De kleurgroepen (3 tot 8, elk met 2 tot 4 plekken). Met naam: 'De jaren tachtig' erbij staat die naam boven de plekken van die kleur (bij Plekken en Bezit).
   groepen: {
     A: { kleur: '#a0dffc', upgrade: 50 },
     B: { kleur: '#66d493', upgrade: 50 },
@@ -43,7 +47,9 @@ window.SPEL = {
     F: { kleur: '#a685e2', upgrade: 150 }
   },
 
-  // 32 vakken, met de klok mee vanaf Start. De hoeken zijn 0, 8, 16 en 24.
+  // De vakken, met de klok mee vanaf Start: 24, 32 of 40. De hoeken liggen vast (bij 32: 0 start, 8 afwas, 16 pot, 24 naarafwas), daartussen mag
+  // elk vak straat, special, kaart, belasting of bonus (geld van de bank: { type: 'bonus', bedrag: 100 }) zijn. De precieze regels staan in
+  // bordregels.js; klopt het bord niet, dan zegt het spel wat er mis is en ligt het gewone bord van 32 vakken klaar.
   vakken: [
     { type: 'start', naam: 'Start', ico: '🚀' },
     { type: 'straat', groep: 'A', naam: 'De Zolderkamer', ico: '🪜', prijs: 60, huur: 10 },

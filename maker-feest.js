@@ -1,4 +1,4 @@
-/* Onderdelen van de Maker: Het feest, Uiterlijk, en Voorbeeld en delen. Zie maker-kern.js voor de bouwstenen. */
+/* Onderdelen van de Maker: Het feest, Uiterlijk, Pionnen en kleuren, en Voorbeeld en delen. Zie maker-kern.js voor de bouwstenen. */
 (() => { 'use strict';
 const { h, pl, lijn, blok, uitklap, rij, uitleg, let_, knop, veld, lijst, tabs, venster, GELEGENHEDEN } = Maker;
 const api = Maker.api;
@@ -18,7 +18,7 @@ Maker.css('feest', `
 .f-scherm .pl{width:46px;height:46px}.f-scherm .f-taart .pl:nth-child(2){width:86px;height:86px}
 .f-bericht{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--goed-licht);border-radius:4px 18px 18px 18px;padding:.8rem 1rem;font-size:.95rem}
 .f-stapel{display:grid;gap:1rem}
-.optie:has(.f-stalen){flex-wrap:wrap}.optie:has(.f-stalen) .optie-t{flex:1 1 calc(100% - 3rem);order:1}.f-stalen{order:2;display:flex;gap:4px;margin-left:calc(22px + .7rem)}.f-stalen i{width:32px;height:28px;border-radius:7px}
+.optie:has(.f-stalen){flex-wrap:wrap}.optie:has(.f-stalen) .optie-t{flex:1 1 calc(100% - 3rem);order:1}.f-stalen{order:2;display:flex;gap:4px;flex:0 1 auto;min-width:0;max-width:calc(100% - 22px - .7rem);margin-left:calc(22px + .7rem)}.f-stalen i{flex:0 1 32px;width:32px;min-width:0;height:28px;border-radius:7px}
 .f-vlak{width:44px;height:34px;border-radius:8px;flex:none}
 .opties.f-tafels{grid-template-columns:repeat(2,minmax(0,1fr))}
 @media (min-width:700px){.opties.f-tafels{grid-template-columns:repeat(4,minmax(0,1fr))}}
@@ -85,7 +85,7 @@ Maker.onderdeel({
       blok('Wanneer?', 'De datum komt in het bericht waarmee je gasten uitnodigt. Dat bericht maak je bij Voorbeeld en delen.',
         veld.tekst({ label: 'Datum van het feest', pad: 'feest.datum', soort: 'date' })),
       blok('Geld en versiering', 'Speel met euro\'s, of verzin iets eigens.',
-        veld.tekst({ label: 'Teken voor het geld', pad: 'munt', max: Maker.MAX.munt, voorbeeld: '€', hulp: 'Hoogstens 3 tekens. Het staat voor elk bedrag.', controle: v => v.trim() ? '' : 'Zonder teken staan er alleen kale getallen.' }),
+        veld.tekst({ label: 'Teken voor het geld', pad: 'munt', max: Maker.MAX.munt, voorbeeld: '€', hulp: 'Hoogstens 3 tekens. Het staat voor elk bedrag.', controle: v => /[<>&"'`]/.test(v) ? 'Een van deze tekens kan niet voor een bedrag staan. In het spel valt het weg.' : v.trim() ? '' : 'Zonder teken staan er alleen kale getallen.' }),
         h('div.f-snel', { role: 'group', 'aria-label': 'Snel kiezen' }, ['€', 'ƒ', '★', '♥'].map(m => knop(m, () => api.doe('Geldteken gewijzigd', x => { x.munt = m; }), 'sec', { 'aria-label': { '€': 'Euro', 'ƒ': 'Gulden', '★': 'Ster', '♥': 'Hart' }[m], 'data-pad': 'munt:' + m }))),
         veld.tekst({ label: 'Waarmee versier je een plek?', pad: 'upgradeNaam', max: Maker.MAX.upgradeNaam, voorbeeld: 'slinger', hulp: 'Eén woord, enkelvoud. Meer versiering is meer huur.', controle: v => { const w = v.trim(); return !w ? 'Vul een woord in, bijvoorbeeld slinger.' : /s$/i.test(w) ? `Het spel zet er zelf een s achter: "2 ${w}s". Kies een woord waarbij dat klopt.` : ''; } }),
         h('p.uitleg#f-meervoud', meervoud(e))));
@@ -102,27 +102,33 @@ function welkom(e) {
 function beginscherm(e) { return h('div.f-scherm', { style: tafelKleur(e) }, h('b', e.titel || 'Zonder titel'), e.ondertitel ? h('span.f-onder', e.ondertitel) : null, h('div.f-taart', pl('🎁'), pl('🎂'), pl('🎈')), welkom(e)); }
 const opTafel = (e, o) => h('div.f-tafel', { style: tafelKleur(e) }, Maker.tekenBord(e, o || {}));
 function wisselGelegenheid(nieuw) {
-  const e = api.editie, oud = Maker.standaard(e.feest.gelegenheid), nw = Maker.standaard(nieuw), a = auto(e); let n = 0;
+  const e = api.editie, van = e.feest.gelegenheid, N = e.vakken.length, oud = Maker.standaard(van, N), nw = Maker.standaard(nieuw, N), a = auto(e), namen = e.vakken.map(v => v.naam), stdKaart = new Set(Object.values(e.kaarten).flat().filter(k => Maker.isStdKaart(k)).map(k => k.tekst)); let n = 0;
   api.doe('Gelegenheid gewijzigd', x => {
     x.feest.gelegenheid = nieuw; if (a.titel) x.titel = Maker.titelVoor(x.feest); if (a.onder) x.ondertitel = Maker.ondertitelVoor(x.feest);
     // alleen plekken die nog niet zelf zijn aangepast, krijgen de namen die bij de nieuwe gelegenheid horen
-    x.vakken.forEach((v, i) => { const s = oud.vakken[i], t = nw.vakken[i]; if (v.naam === s.naam && v.ico === s.ico && (v.kort || '') === (s.kort || '') && (t.naam !== s.naam || t.ico !== s.ico)) { v.naam = t.naam; v.ico = t.ico; if (t.kort) v.kort = t.kort; else delete v.kort; n++; } });
+    x.vakken.forEach(v => { const t = Maker.naamBij(v, van, nieuw, N); if (t) { v.naam = t.naam; v.ico = t.ico; if (t.kort) v.kort = t.kort; else delete v.kort; n++; } });
     // zo ook de standaardkaarten en de standaardvragen
-    Object.keys(x.kaarten).forEach(st => x.kaarten[st].forEach(k => { const i = oud.kaarten[st].findIndex(o => o.tekst === k.tekst); if (i >= 0) k.tekst = nw.kaarten[st][i].tekst; }));
+    Object.keys(x.kaarten).forEach(st => x.kaarten[st].forEach(k => {
+      const was = k.tekst, i = oud.kaarten[st].findIndex(o => o.tekst === was); if (i >= 0) k.tekst = nw.kaarten[st][i].tekst;
+      // op een bord met een eigen indeling gaat de kaart soms naar een andere plek dan in het voorbeeld: noem dan die plek
+      const a_ = k.naar != null && namen[k.naar], b = k.naar != null && x.vakken[k.naar].naam; if (b && stdKaart.has(was) && !Maker.vakReg(b).test(k.tekst) && Maker.vakReg(a_).test(was)) k.tekst = was.replace(Maker.vakReg(a_), Maker.inZin(b));
+    }));
     x.quiz.forEach(q => { const i = oud.quiz.findIndex(o => o.vraag === q.vraag); if (i >= 0) q.vraag = nw.quiz[i].vraag; });
   });
   if (n) api.melding(`${n} plekken op het bord hebben nu een naam die past bij ${GELEGENHEDEN[nieuw].naam.toLowerCase()}.`, { knop: 'Ongedaan maken', doe: api.ongedaan });
 }
 
 // ================================================================ Uiterlijk
-// Elke set is nagerekend: de zes kleuren blijven uit elkaar te houden (ook voor wie kleurenblind is) en donkere tekst erop is goed leesbaar.
+// De zevende en achtste kleur doen alleen mee op een bord met zoveel kleuren (de standaardset haalt ze uit bordregels.js).
+// Elke set is nagerekend: de kleuren blijven uit elkaar te houden (ook voor wie kleurenblind is) en donkere tekst erop is goed leesbaar.
 const PALETTEN = {
-  tuinfeest: ['Tuinfeest', 'Fris en vrolijk. De standaard.', ['#a0dffc', '#66d493', '#fde255', '#fd9a4e', '#f76c90', '#a685e2']],
-  zomer: ['Zomer', 'Warm, met zeegroen en koraal.', ['#8fe3e8', '#3fc1a5', '#fff07a', '#ffb03b', '#ff7a6b', '#c9a2f2']],
-  snoep: ['Snoepwinkel', 'Zacht en zoet.', ['#c8e7ff', '#8fe0b0', '#fff3a8', '#ffb27a', '#ff86bd', '#b08cf5']],
-  nazomer: ['Nazomer', 'Rustiger, met oudroze en oker.', ['#cdd8d8', '#67c878', '#eed466', '#ff9939', '#bf8784', '#b2a8f6']],
-  strand: ['Strand', 'Zee, zand en avondlucht.', ['#d5f3ff', '#4fc8b4', '#fbe58a', '#f59a6c', '#6aa2f2', '#f0b4e4']]
+  tuinfeest: ['Tuinfeest', 'Fris en vrolijk. De standaard.', Maker.BORD.PALET.map(p => p.kleur)],
+  zomer: ['Zomer', 'Warm, met zeegroen en koraal.', ['#8fe3e8', '#3fc1a5', '#fff07a', '#ffb03b', '#ff7a6b', '#c9a2f2', '#9682fa', '#6e96be']],
+  snoep: ['Snoepwinkel', 'Zacht en zoet.', ['#c8e7ff', '#8fe0b0', '#fff3a8', '#ffb27a', '#ff86bd', '#b08cf5', '#e6e628', '#a0befa']],
+  nazomer: ['Nazomer', 'Rustiger, met oudroze en oker.', ['#cdd8d8', '#67c878', '#eed466', '#ff9939', '#bf8784', '#b2a8f6', '#6e96c8', '#f4f43c']],
+  strand: ['Strand', 'Zee, zand en avondlucht.', ['#d5f3ff', '#4fc8b4', '#fbe58a', '#f59a6c', '#6aa2f2', '#f0b4e4', '#8c96a0', '#d2d228']]
 };
+Maker.paletKleur = (e, g) => (PALETTEN[e.uiterlijk.palet] || PALETTEN.tuinfeest)[2][Maker.LETTERS.indexOf(g)] || '#cccccc';
 Maker.onderdeel({
   id: 'uiterlijk', titel: 'Uiterlijk', ico: '🎨', groep: 'Jouw feest', kort: 'De kleuren van het bord en van de tafel eronder',
   status(e) { const p = PALETTEN[e.uiterlijk.palet]; return { deel: e.uiterlijk.palet !== 'tuinfeest' || e.uiterlijk.tafel !== 'turkoois' ? 1 : 0, tekst: `${(p || PALETTEN.tuinfeest)[0]}, tafel ${(TAFELS[e.uiterlijk.tafel] || TAFELS.turkoois)[0].toLowerCase()}` }; },
@@ -130,13 +136,82 @@ Maker.onderdeel({
     el.append(blok('Kleur van de tafel', 'De achtergrond van het hele spel, ook onder het bord.', h('div', veld.keuze({ label: '', naam: 'Kleur van de tafel', klas: 'f-tafels', vorm: 'blokjes', waarde: a.editie.uiterlijk.tafel, opties: Object.entries(TAFELS).map(([waarde, [titel, c]]) => ({ waarde, titel, el: h('span.f-vlak', { style: { background: c } }) })), zet: id => a.doe('Tafelkleur gewijzigd', e => { e.uiterlijk.tafel = id; }) })),
         Maker.tekenBord ? h('div.f-alleen-smal', h('div.labeltje', 'Zo wordt het'), opTafel(a.editie)) : null),
       blok('Kleuren van het bord', 'Plekken met dezelfde kleur horen bij elkaar. Alle sets zijn goed leesbaar, ook voor wie kleuren slecht ziet.',
-      veld.keuze({ label: '', vorm: 'lijst', waarde: a.editie.uiterlijk.palet, opties: Object.entries(PALETTEN).map(([waarde, [titel, uitleg_, k]]) => ({ waarde, titel, uitleg: uitleg_, el: h('span.f-stalen', k.map(c => h('i', { style: { background: c } }))) })),
-        zet: id => a.doe('Kleuren gewijzigd', e => { e.uiterlijk.palet = id; Object.keys(e.groepen).forEach((g, i) => { e.groepen[g].kleur = PALETTEN[id][2][i]; }); }) })),
+      veld.keuze({ label: '', vorm: 'lijst', waarde: a.editie.uiterlijk.palet, opties: Object.entries(PALETTEN).map(([waarde, [titel, uitleg_, k]]) => ({ waarde, titel, uitleg: uitleg_, el: h('span.f-stalen', k.slice(0, Math.max(6, ...Maker.LETTERS.map((g, i) => a.editie.vakken.some(v => v.groep === g) ? i + 1 : 0))).map(c => h('i', { style: { background: c } }))) })),
+        zet: id => a.doe('Kleuren gewijzigd', e => { e.uiterlijk.palet = id; Object.keys(e.groepen).forEach(g => { e.groepen[g].kleur = Maker.paletKleur(e, g); }); }) })),
     uitleg('De plaatjes en namen van de plekken kies je bij Het bord. Een plaatje op een kaart kies je bij Kaarten.'));
   },
   voorbeeld(el, a) { if (Maker.tekenBord) el.append(h('div.f-stapel', opTafel(a.editie), beginscherm(a.editie))); else el.append(h('div.f-snel', a.editie.vakken.filter(v => v.type === 'straat').map(v => Maker.tegel(v)))); }
 });
 Maker.css('feest-breed', '@media (min-width:1000px){.f-alleen-smal{display:none}}');
+
+// ================================================================ Pionnen en kleuren
+// Zes spelers, elk met een pion en een kleur. Zolang iemand hier niets verandert, staat er niets over in het spel en blijft alles zoals het was.
+const BORD = Maker.BORD, SPELERS_NU = e => e.spelers || BORD.SPELERS;
+const isSpelStd = e => !e.spelers;
+Maker.css('pionnen', `
+.f-zes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.55rem}
+@media (min-width:560px){.f-zes{grid-template-columns:repeat(6,minmax(0,1fr))}}
+.f-sp{all:unset;box-sizing:border-box;cursor:pointer;display:grid;justify-items:center;gap:.15rem;padding:.5rem .2rem .45rem;border-radius:16px;background:var(--pk);color:#fff;font-weight:800;font-size:.95rem;text-align:center;min-height:92px;box-shadow:inset 0 0 0 3px #ffffff30}
+.f-sp svg,.f-pion svg{display:block}.f-sp svg{width:50px;height:50px}
+.f-sp[aria-pressed=true]{box-shadow:0 0 0 3px var(--papier),0 0 0 7px var(--inkt)}
+.f-sp:focus-visible,.f-pion:focus-visible,.f-staal:focus-visible{outline:3px solid var(--inkt);outline-offset:3px}
+.f-pionnen,.f-stalenrij{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem}
+@media (min-width:560px){.f-pionnen,.f-stalenrij{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.f-pion{all:unset;box-sizing:border-box;cursor:pointer;display:grid;justify-items:center;align-content:center;gap:.2rem;min-height:94px;padding:.4rem .2rem;border-radius:14px;border:2px solid #a08f72;background:var(--papier);font-size:.88rem;font-weight:700;text-align:center;line-height:1.15}
+.f-pion svg{width:44px;height:44px;color:var(--pk)}
+.f-pion[aria-pressed=true]{background:var(--letop-licht);border-color:var(--inkt);box-shadow:inset 0 0 0 1px var(--inkt)}
+.f-staal{all:unset;box-sizing:border-box;cursor:pointer;position:relative;display:grid;align-content:center;justify-items:center;min-height:56px;border-radius:14px;background:var(--pk);color:#fff;font-weight:700;font-size:.92rem;text-align:center;line-height:1.15;padding:.2rem}
+.f-staal small{font-size:.82rem;font-weight:600}
+.f-staal[aria-pressed=true]{box-shadow:0 0 0 3px var(--papier),0 0 0 6px var(--inkt)}
+.f-eigenkleur{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap}.f-eigenkleur input{width:72px;height:52px;padding:3px;border:2px solid #a08f72;border-radius:14px;background:var(--wit);cursor:pointer}
+.f-spelers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.45rem;margin-bottom:.7rem}
+.f-spelers>span{display:flex;align-items:center;gap:.3rem;background:var(--pk);color:#fff;border-radius:12px;padding:.25rem .5rem .25rem .3rem;font-weight:700;font-size:.92rem;min-width:0}.f-spelers svg{width:28px;height:28px;flex:none}
+.f-pop{position:absolute;color:var(--pk);width:62%;left:19%;bottom:3%;filter:drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff);z-index:3}.f-pop svg{display:block;width:100%;height:auto}
+`);
+const pionEl = (id, klas = 'span') => { const s = h(klas, { 'aria-hidden': 'true' }); s.innerHTML = BORD.pionSvg(id); return s; };      // vaste tekening uit bordregels.js, nooit tekst uit een spel
+const pionNaam = id => (BORD.PIONNEN.find(p => p.id === id) || BORD.PIONNEN[0]).naam;
+const kleurNaam = k => (BORD.SPELERKLEUREN.find(x => x.kleur === k) || BORD.SPELERS.map((s, i) => ({ kleur: s.kleur, naam: BORD.SPELERKLEUREN[i].naam })).find(x => x.kleur === k) || { naam: 'eigen kleur' }).naam;
+// het oranje van het spel zelf verschilt een tikje van de staal "oranje": voor de keuze is dat dezelfde kleur
+const staalVan = k => { const d = BORD.spelers([{ kleur: k }]).lijst[0].kleur; return (BORD.SPELERKLEUREN.find(x => x.kleur === k || BORD.afstand(x.kleur, d) < 2) || { kleur: k }).kleur; };
+let wie = 0;
+function zetSpelers(naam, fn) { api.doe(naam, e => { const l = SPELERS_NU(e).map(x => Object.assign({}, x)); fn(l); const s = Maker.netteSpelers(BORD.spelers(l).lijst); if (s) e.spelers = s; else delete e.spelers; }); }
+// kiest een kleur voor speler nr; heeft een ander die al, dan ruilen ze. Geeft een zin terug als het niet kan.
+function kiesKleur(nr, ruw) {
+  const l = SPELERS_NU(api.editie), kleur = BORD.spelers([{ kleur: ruw }]).lijst[0].kleur, ander = l.findIndex((x, i) => i !== nr && staalVan(x.kleur) === kleur);
+  if (ander >= 0) { zetSpelers('Kleuren gewisseld', q => { q[ander].kleur = q[nr].kleur; q[nr].kleur = kleur; }); api.melding(`Speler ${nr + 1} en speler ${ander + 1} hebben van kleur gewisseld.`, { knop: 'Ongedaan maken', doe: api.ongedaan }); return ''; }
+  const lijkt = l.findIndex((x, i) => i !== nr && BORD.afstand(x.kleur, kleur) < 8);
+  if (lijkt >= 0) return `Die kleur lijkt te veel op die van speler ${lijkt + 1}. Dan haal je de pionnen door elkaar. Kies iets anders.`;
+  zetSpelers(`Kleur van speler ${nr + 1} gewijzigd`, q => { q[nr].kleur = kleur; });
+  return kleur !== ruw.toLowerCase() ? 'We hebben de kleur iets donkerder gemaakt, zodat witte letters erop goed te lezen zijn.' : '';
+}
+const spelerKaartjes = e => h('div.f-spelers', ['Anna', 'Bram', 'Carla', 'Daan', 'Els', 'Freek'].map((n, i) => { const x = SPELERS_NU(e)[i]; return h('span', { style: { '--pk': x.kleur } }, pionEl(x.pion), n); }));
+// het bord met de zes pionnen erop, elk op een eigen vak
+function bordMetPionnen(e) {
+  const b = Maker.tekenBord(e), N = e.vakken.length, v = b.querySelectorAll('.b-v');
+  SPELERS_NU(e).forEach((x, i) => { const vak = v[Math.round(i * N / 6 + 1) % N], p = pionEl(x.pion, 'span.f-pop'); p.style.setProperty('--pk', x.kleur); vak.append(p); });
+  return h('div.f-tafel', { style: tafelKleur(e) }, b);
+}
+let kleurZin = '';
+Maker.onderdeel({
+  id: 'pionnen', titel: 'Pionnen en kleuren', ico: '🎲', groep: 'Jouw feest', kort: 'De pion en de kleur van elke speler',
+  status(e) { const n = e.spelers ? e.spelers.filter((x, i) => x.kleur !== BORD.spelers([]).lijst[i].kleur || x.pion !== BORD.SPELERS[i].pion).length : 0; return { deel: n ? 1 : 0, tekst: n ? `${n} van de 6 spelers aangepast` : 'De zes van het spel' }; },
+  teken(el, a) {
+    const e = a.editie, l = SPELERS_NU(e), nu = l[wie], zin = kleurZin; kleurZin = '';
+    const kies = i => { wie = i; api.teken(); };
+    const mis = h('div', { 'aria-live': 'polite' }, zin ? let_(zin) : null), zetKleur = k => { const oud = JSON.stringify(e.spelers || 0), z = kiesKleur(wie, k); if (JSON.stringify(api.editie.spelers || 0) === oud) mis.replaceChildren(z ? let_(z) : ''); else if (z) { kleurZin = z; api.teken(); } };
+    const kiezer = h('input', { type: 'color', value: nu.kleur, 'aria-label': `Eigen kleur voor speler ${wie + 1}`, onchange: () => zetKleur(kiezer.value) });
+    el.append(
+      blok('Wie krijgt wat?', 'Er kunnen zes mensen meedoen. Wie het spel opent, krijgt pion 1. Wie daarna het eerst meedoet pion 2, en zo verder. Tik op een speler om de pion of de kleur te veranderen.',
+        h('div.f-zes', { role: 'group', 'aria-label': 'Kies een speler' }, l.map((x, i) => h('button.f-sp', { type: 'button', style: { '--pk': x.kleur }, 'aria-pressed': String(i === wie), 'aria-label': `Speler ${i + 1}: ${pionNaam(x.pion)}, ${kleurNaam(x.kleur)}`, 'data-pad': 'speler:' + i, onclick: () => kies(i) }, pionEl(x.pion), 'Speler ' + (i + 1))))),
+      blok(`Pion van speler ${wie + 1}`, null, h('div.f-pionnen', { role: 'group', 'aria-label': `Pion van speler ${wie + 1}`, style: { '--pk': nu.kleur } }, BORD.PIONNEN.map(p => h('button.f-pion', { type: 'button', 'aria-pressed': String(p.id === nu.pion), 'data-pad': 'pion:' + p.id, onclick: () => { if (p.id !== nu.pion) zetSpelers(`Pion van speler ${wie + 1} gewijzigd`, q => { q[wie].pion = p.id; }); } }, pionEl(p.id), Maker.breek(p.naam))))),
+      blok(`Kleur van speler ${wie + 1}`, 'Heeft een ander die kleur al, dan ruilen jullie.', h('div.f-stalenrij', { role: 'group', 'aria-label': `Kleur van speler ${wie + 1}` }, BORD.SPELERKLEUREN.map(k => { const van = l.findIndex(x => staalVan(x.kleur) === k.kleur);
+        return h('button.f-staal', { type: 'button', style: { '--pk': k.kleur }, 'aria-pressed': String(van === wie), 'data-pad': 'staal:' + k.kleur, onclick: () => { if (van !== wie) zetKleur(k.kleur); } }, k.naam, van >= 0 ? h('small', van === wie ? 'gekozen' : 'speler ' + (van + 1)) : null); })),
+        mis, uitklap('Zelf een kleur mengen', h('div.f-eigenkleur', kiezer, h('span', 'Tik op het vakje en kies een kleur. Een te lichte kleur maken we vanzelf iets donkerder.')))),
+      h('div.f-alleen-smal', h('div.labeltje', 'Zo wordt het'), spelerKaartjes(e), bordMetPionnen(e)),
+      isSpelStd(e) ? '' : knop('Alle pionnen en kleuren terug naar standaard', () => api.doe('Pionnen teruggezet', x => { delete x.spelers; }, { melding: true }), 'stil', { 'data-pad': 'spelers:std' }));
+  },
+  voorbeeld(el, a) { el.append(h('div.f-stapel', spelerKaartjes(a.editie), bordMetPionnen(a.editie))); }
+});
 
 // ================================================================ versies inpakken en uitpakken
 const GROOT = 1500000;
@@ -158,7 +233,7 @@ function voegToe(o, d) { if (!d) return o; if ('w' in d) return d.w; const r = A
 const afdruk = o => { let a = 5381; for (const c of JSON.stringify(o)) a = (a * 33 ^ c.codePointAt(0)) >>> 0; return a.toString(36); };
 const adres = () => location.href.split(/[?#]/)[0];
 const linkVoor = async e => adres() + '#spel=' + await pak(e);
-const qrVoor = async e => { const s = Maker.standaard(e.feest.gelegenheid); return adres() + '#kort=' + e.feest.gelegenheid + '.' + afdruk(s) + '.' + await pak(verschil(e, s) || { k: {} }); };
+const qrVoor = async e => { const n = e.vakken.length, s = Maker.standaard(e.feest.gelegenheid, n); return adres() + '#kort=' + e.feest.gelegenheid + (n === Maker.BASIS.vakken.length ? '' : '-' + n) + '.' + afdruk(s) + '.' + await pak(verschil(e, s) || { k: {} }); };
 const zonderFotos = e => { const k = Maker.kloon(e); let n = 0; if (k.feest.foto.startsWith('data:')) { k.feest.foto = ''; n++; } Object.values(k.kaarten).forEach(l => l.forEach(x => { if (x.foto && x.foto.startsWith('data:')) { delete x.foto; n++; } })); return { e: k, n }; };
 function leesTekst(ruw) {
   const t = String(ruw).trim().replace(/[“”„]/g, '"'), a = t.indexOf('{'), b = t.lastIndexOf('}');
@@ -172,8 +247,8 @@ async function leesLink(t) {
   const m = /#(spel|kort)=([\w.-]+)/.exec(t); if (!m) return null;
   try {
     if (m[1] === 'spel') return Maker.controleer(await uitpak(m[2]), true);
-    const [gel, druk, data] = m[2].split('.'); if (!GELEGENHEDEN[gel]) throw new Error('gelegenheid');
-    const s = Maker.standaard(gel); if (afdruk(s) !== druk) return { fout: ['Op dit toestel staat een andere versie van de site. Ververs de pagina en scan opnieuw, of stuur je spel als link of bestand.'] };
+    const [wat, druk, data] = m[2].split('.'), [gel, maat] = wat.split('-'); if (!GELEGENHEDEN[gel]) throw new Error('gelegenheid');
+    const s = Maker.standaard(gel, maat ? +maat : undefined); if (afdruk(s) !== druk) return { fout: ['Op dit toestel staat een andere versie van de site. Ververs de pagina en scan opnieuw, of stuur je spel als link of bestand.'] };
     return Maker.controleer(voegToe(s, await uitpak(data)), true);
   } catch (e) { return { fout: ['De link is niet compleet of beschadigd. Kopieer hem opnieuw, of stuur je spel als bestand.'] }; }
 }
@@ -194,6 +269,8 @@ function openVelden(klaar) {
   kies.addEventListener('change', async () => { const f = kies.files[0]; kies.value = ''; if (!f) return; if (f.size > 8e6) return neemOver({ fout: ['Dit bestand is te groot om een spel uit de maker te zijn.'] }); doe(leesTekst(await f.text())); });
   return h('div.f-stapel', h('div', knop('Kies een bestand', () => kies.click(), 'sec', { style: 'width:100%' }), kies), h('div.veld', h('div.labeltje', 'Of plak een link of tekst'), plak), knop('Open dit spel', async () => doe(await leesLink(plak.value) || leesTekst(plak.value)), 'hoofd'));
 }
+Maker.wisselGelegenheid = wisselGelegenheid;
+Maker.deelTest = { qrVoor, linkVoor, leesLink, leesTekst };
 Maker.openSpel = () => { const v = venster({ titel: 'Open je spel', inhoud: openVelden(() => v.sluit()) }); };
 function vangLink() {
   if (!/^#(spel|kort)=/.test(location.hash)) return;
@@ -238,7 +315,7 @@ Maker.onderdeel({
   }
 });
 function kaartjes(e) {
-  const b = Maker.standaard(e.feest.gelegenheid), keus = s => { const l = e.kaarten[s].filter(k => k.tekst.trim()), al = new Set(b.kaarten[s].map(k => k.tekst)); return l.find(k => k.foto) || l.find(k => !al.has(k.tekst)) || l[0]; };
+  const b = Maker.standaard(e.feest.gelegenheid, e.vakken.length), keus = s => { const l = e.kaarten[s].filter(k => k.tekst.trim()), al = new Set(b.kaarten[s].map(k => k.tekst)); return l.find(k => k.foto) || l.find(k => !al.has(k.tekst)) || l[0]; };
   return h('div.f-kaartjes', ['herinnering', 'verrassing'].map(s => { const k = keus(s); return k && (Maker.tekenKaart ? h('div', Maker.tekenKaart(k, s, e)) : h('p', k.tekst)); }));
 }
 function rondkijken() {
