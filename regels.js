@@ -1,10 +1,11 @@
 'use strict';
 // Jubileumspel - spelregels. De spelleider (host) houdt de spelstand S bij; andere spelers sturen acties
 // naar handel(). Dit bestand raakt het scherm niet aan en is los te testen (zie test-regels.js).
-const VERSIE = 'v23';
+const VERSIE = 'v24';
 // Een editie (titel, vakken, kaarten) komt uit de maker of van de spelleider. Tekst wordt ontdaan van
 // html-tekens en kleuren worden gecontroleerd, zodat een editie nooit code kan bevatten.
 const FOTO_DATA = /^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+\/=]+$/;
+const TAFELKLEUREN = ['turkoois', 'nachtblauw', 'bosgroen', 'pruim'], MINI_SOORTEN = ['quiz', 'kaarsjes', 'stop', 'onthoud', 'ballon'];
 function schoon(c) {
   const w = x => typeof x === 'string' ? x.replace(/[<>]/g, '')
     : Array.isArray(x) ? x.map(w)
@@ -15,6 +16,17 @@ function schoon(c) {
   Object.values(r.kaarten || {}).forEach(l => { if (Array.isArray(l)) l.forEach(k => { if (k && typeof k === 'object' && 'foto' in k && (typeof k.foto !== 'string' || (/^\s*data:/i.test(k.foto) && !FOTO_DATA.test(k.foto)))) k.foto = ''; }); });
   (r.vakken || []).forEach(v => { if ('prijs' in v) v.prijs = Math.max(0, +v.prijs || 0); if ('huur' in v) v.huur = Math.max(0, +v.huur || 0); if ('bedrag' in v) v.bedrag = Math.max(0, +v.bedrag || 0); });
   if ('quiz' in r) r.quiz = schoneQuiz(r.quiz);
+  // aankleding en keuzes van de maker; wat er niet in staat blijft weg, wat niet klopt valt terug op de standaard
+  const vak = x => x && typeof x === 'object' && !Array.isArray(x) ? x : {};
+  if ('uiterlijk' in r) { r.uiterlijk = vak(r.uiterlijk); if (!TAFELKLEUREN.includes(r.uiterlijk.tafel)) r.uiterlijk.tafel = 'turkoois'; }
+  if ('feest' in r) {
+    const f = r.feest = vak(r.feest);
+    f.begroeting = typeof f.begroeting === 'string' ? f.begroeting.trim().slice(0, 240) : '';
+    f.foto = typeof f.foto === 'string' && FOTO_DATA.test(f.foto) ? f.foto : '';
+  }
+  ['minispellen', 'troevenUit', 'gebeurtenissenUit'].forEach(k => {
+    if (k in r) r[k] = [...new Set(Array.isArray(r[k]) ? r[k].filter(x => typeof x === 'string' && /^\w{1,20}$/.test(x) && (k !== 'minispellen' || MINI_SOORTEN.includes(x))) : [])].slice(0, 30);
+  });
   return r;
 }
 // Quizvragen: alleen complete vragen met 2 tot 4 antwoorden blijven over, ingekort zodat ze op een telefoon passen.
@@ -80,9 +92,12 @@ function ruilGeldig(t) {
 }
 const ruilTekst = (lijst, bedrag) => [...lijst.map(i => C.vakken[i].naam), ...(bedrag ? [geld(bedrag)] : [])].join(', ') || 'niets';
 
+// Hoe de versiering in deze editie heet. De teksten hieronder worden steeds opnieuw gemaakt (get), want een gast
+// krijgt de editie pas binnen als dit bestand al geladen is.
+const sier = () => String(C.upgradeNaam || 'slinger');
 // ---- gebeurtenissen: vanaf ronde 2 geldt elke ronde een andere (S.gebeurtenis = { id, ronde }).
 const GEBEURTENISSEN = {
-  rommelmarkt: { naam: 'Rommelmarkt', tekst: 'Vrije plekken en slingers kosten deze ronde de helft.', ico: '🎟️' },
+  rommelmarkt: { naam: 'Rommelmarkt', get tekst() { return `Vrije plekken en ${sier()}s kosten deze ronde de helft.`; }, ico: '🎟️' },
   openhuis:    { naam: 'Open huis', tekst: 'Niemand betaalt huur: gast en eigenaar krijgen allebei 50.', ico: '🏠' },
   drukte:      { naam: 'Volle bak', tekst: 'Alle huur telt deze ronde dubbel.', ico: '🎶' },
   veildag:     { naam: 'Veilingdag', tekst: 'Elke vrije plek waar iemand op komt, gaat meteen onder de hamer.', ico: '🔨' },
@@ -91,7 +106,7 @@ const GEBEURTENISSEN = {
   cadeautjes:  { naam: 'Cadeauregen', tekst: 'Iedereen krijgt meteen een troef.', ico: '🎁' },
   rondje:      { naam: 'Rondje van de rijkste', tekst: 'Wie het meeste waard is, geeft alle anderen 100.', ico: '🥂' },
   stoelendans: { naam: 'Stoelendans', tekst: 'Alle spelers schuiven een pion door: je staat nu op de plek van een ander.', ico: '🪑' },
-  taxatie:     { naam: 'Taxatiedag', tekst: 'De bank betaalt de volle prijs voor plekken en slingers die je verkoopt.', ico: '🔑' }
+  taxatie:     { naam: 'Taxatiedag', get tekst() { return `De bank betaalt de volle prijs voor plekken en ${sier()}s die je verkoopt.`; }, ico: '🔑' }
 };
 // ---- troeven: hoogstens 3 op zak, hoogstens 1 per beurt spelen.
 // wanneer: 'voor' (voor je worp) | 'na' (na je worp) | 'altijd' (allebei). doel: null | 'speler' | 'vak' | 'getal' (2-12)
@@ -101,14 +116,27 @@ const TROEVEN = {
   nogeen:    { naam: 'Toegift', tekst: 'Gooi na je worp nog een keer.', ico: '🎤', wanneer: 'na', doel: null },
   taxi:      { naam: 'Partybus', tekst: 'Rijd na je worp naar een vrije plek naar keuze, die je mag kopen.', ico: '🚌', wanneer: 'na', doel: 'vak' },
   feest:     { naam: 'Feest bij jou thuis', tekst: 'Tot je volgende beurt krijg je dubbele huur.', ico: '💃', wanneer: 'na', doel: null },
-  slinger:   { naam: 'Gratis slinger', tekst: 'Hang gratis een slinger op waar jij mag versieren.', ico: '✨', wanneer: 'altijd', doel: 'vak' },
-  losknoop:  { naam: 'Losgeknoopt', tekst: 'Haal een slinger weg bij een ander.', ico: '🛠️', wanneer: 'altijd', doel: 'vak' },
+  slinger:   { get naam() { return 'Gratis ' + sier(); }, get tekst() { return `Hang gratis een ${sier()} op waar jij mag versieren.`; }, ico: '✨', wanneer: 'altijd', doel: 'vak' },
+  losknoop:  { naam: 'Losgeknoopt', get tekst() { return `Haal een ${sier()} weg bij een ander.`; }, ico: '🛠️', wanneer: 'altijd', doel: 'vak' },
   corvee:    { naam: 'Afwasbriefje', tekst: 'Een ander moet een beurt afwassen, of het afkopen.', ico: '🧽', wanneer: 'altijd', doel: 'speler' },
   graai:     { naam: 'Greep in de tas', tekst: 'Pak een willekeurige troef van een ander.', ico: '🎭', wanneer: 'altijd', doel: 'speler' },
-  uitkoop:   { naam: 'Gouden handdruk', tekst: 'Koop een plek van een ander voor anderhalf keer de prijs, ook als die niet wil.', ico: '🏆', wanneer: 'altijd', doel: 'vak' }
+  uitkoop:   { naam: 'Gouden handdruk', get tekst() { return `Koop een plek van een ander voor ${uitkoopTekst()}, ook als die niet wil.`; }, ico: '🏆', wanneer: 'altijd', doel: 'vak' }
 };
 const MAX_TROEF = 3;
+const uitkoopTekst = () => { const k = getal('uitkoopKeer', 1.5); return k === 1 ? 'de gewone prijs' : ({ 1.5: 'anderhalf', 2: 'twee', 3: 'drie', 4: 'vier', 5: 'vijf' }[k] || String(k).replace('.', ',')) + ' keer de prijs'; };
 const heeft = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+// ---- wat doet er mee in deze editie? Alles, behalve wat in de maker is uitgezet.
+const staatUit = (veld, id) => Array.isArray(C[veld]) && C[veld].includes(id);
+const troevenMee = () => Object.keys(TROEVEN).filter(id => !staatUit('troevenUit', id));
+const gebeurtenissenMee = () => C.gebeurtenissen === false ? [] : Object.keys(GEBEURTENISSEN).filter(id => !staatUit('gebeurtenissenUit', id) && (id !== 'cadeautjes' || troevenMee().length > 0));
+// een lege lijst betekent: alles mag. De quiz valt af als er geen vragen zijn; blijft er niets over, dan zijn er geen minispelen
+function minisMee(vragen = quizVragen()) {
+  const k = MINI_SOORTEN.filter(x => Array.isArray(C.minispellen) && C.minispellen.includes(x));
+  return (k.length ? k : MINI_SOORTEN).filter(x => x !== 'quiz' || vragen.length > 0);
+}
+// Doet geen enkele troef mee, dan levert een kaart die een troef zou geven dit bedrag op; de kaart zegt dat dan ook.
+const TROEF_GELD = 50;
+const kaartTekst = k => { const t = String((k && k.tekst) || ''); return k && k.troef && !troevenMee().length ? t.replace(/\been troef(kaart)?\b/i, geld(TROEF_GELD)) : t; };
 const bezig = (st, id) => !!st.gebeurtenis && st.gebeurtenis.id === id;
 // Prijzen die voor dit moment gelden; het scherm hoort deze te tonen in plaats van de prijs uit de config.
 const koopPrijs = (st, i) => bezig(st, 'rommelmarkt') ? Math.ceil(C.vakken[i].prijs / 2) : C.vakken[i].prijs;
@@ -142,13 +170,15 @@ function magTroef(st, pid, id) {
   if ((id === 'nogeen' || id === 'taxi') && p.skip > 0) return false;      // wie moet afwassen, kan niet weg
   return !TROEVEN[id].doel || troefDoelen(st, pid, id).length > 0;
 }
-// Geeft een willekeurige troef die de speler nog niet heeft (undefined als de tas vol is). begin: alleen troeven die meteen bruikbaar zijn.
+// Geeft een willekeurige troef die de speler nog niet heeft (undefined als de tas vol is of er geen troef meer over is).
+// begin: liefst een troef die meteen bruikbaar is.
 function geefTroef(p, begin) {
   if (!Array.isArray(p.troef)) p.troef = [];
   if (p.troef.length >= MAX_TROEF) return;
-  let keus = Object.keys(TROEVEN).filter(id => !p.troef.includes(id));
-  if (begin) keus = keus.filter(id => ['stuur', 'vrijkaart', 'nogeen', 'taxi', 'corvee', 'graai'].includes(id));
+  let keus = troevenMee().filter(id => !p.troef.includes(id));
+  if (begin) { const nu = keus.filter(id => ['stuur', 'vrijkaart', 'nogeen', 'taxi', 'corvee', 'graai'].includes(id)); if (nu.length) keus = nu; }
   else if (!C.vakken.some((v, i) => v.prijs > 0 && S.owner[i] == null)) keus = keus.filter(id => id !== 'taxi');
+  if (!keus.length) return;
   const id = keus[Math.floor(Math.random() * keus.length)];
   p.troef.push(id);
   return id;
@@ -170,12 +200,15 @@ function uitBak(naam, alle, mag = () => true) {
   return x;
 }
 function nieuweGebeurtenis() {
+  const vorige = S.gebeurtenis && S.gebeurtenis.id;
   S.gebeurtenis = null;
-  if (S.ronde < 2 || C.gebeurtenissen === false) return;
+  const mogelijk = gebeurtenissenMee();
+  if (S.ronde < 2 || !mogelijk.length) return;
   const vrij = C.vakken.filter((v, i) => v.prijs > 0 && S.owner[i] == null).length, bezet = Object.keys(S.owner).length;
   const finale = S.maxRondes > 0 && S.ronde >= S.maxRondes;
-  // alleen wat op dit moment iets uitmaakt; de finale heeft al dubbele huur
-  const id = uitBak('geb', Object.keys(GEBEURTENISSEN), x => x === 'veildag' ? vrij >= 5 : x === 'openhuis' || x === 'drukte' ? bezet >= 4 && !finale
+  // alleen wat op dit moment iets uitmaakt; de finale heeft al dubbele huur. Nooit twee rondes achter elkaar dezelfde:
+  // staat er weinig aan, dan is er ook wel eens een ronde zonder
+  const id = uitBak('geb', mogelijk, x => x === vorige ? false : x === 'veildag' ? vrij >= 5 : x === 'openhuis' || x === 'drukte' ? bezet >= 4 && !finale
     : x === 'taxatie' || x === 'ruilbeurs' ? bezet >= 4 : true);
   if (!id) return;
   S.gebeurtenis = { id, ronde: S.ronde };
@@ -205,7 +238,10 @@ function quizVragen() {
   return uit;
 }
 function startMini() {
-  const vragen = quizVragen(), soort = uitBak('mini', ['quiz', 'kaarsjes', 'stop', 'quiz2', 'onthoud', 'ballon'], x => !x.startsWith('quiz') || vragen.length > 0).replace('2', '');
+  // de quiz zit er twee keer in, zodat de eigen vragen vaker langskomen; is er niets te spelen, dan gaat de beurt gewoon door
+  const vragen = quizVragen(), mee = minisMee(vragen), lot = uitBak('mini', ['quiz', 'kaarsjes', 'stop', 'quiz2', 'onthoud', 'ballon'].filter(x => mee.includes(x.replace('2', ''))));
+  if (!lot) return;
+  const soort = lot.replace('2', '');
   let data = {};
   if (soort === 'quiz') {
     const q = vragen[uitBak('quiz', vragen.map((x, i) => i))], opties = [...q.opties];
@@ -366,11 +402,11 @@ function trek(p, stapel, diep) {
   if (!Array.isArray(set) || !set.length) return;
   const i = pakKaart(stapel, set.length), k = set[i] || {}, bedrag = +k.geld || 0, rondje = +k.iedereen || 0, stappen = Math.trunc(+k.stappen || 0);
   S.card = { seq: ++S.cardSeq, stapel, i, wie: p.name };
-  log(`${p.name} trekt een kaart: ${k.tekst}`);
+  log(`${p.name} trekt een kaart: ${kaartTekst(k)}`);
   if (bedrag > 0) boek(p, bedrag, 'kaart');
   if (bedrag < 0) { betaal(p, -bedrag, null, 'kaart'); S.pot -= bedrag; }
   if (rondje) actief().forEach(q => { if (q !== p) { if (rondje > 0) betaal(q, rondje, p, 'kaart'); else betaal(p, -rondje, q, 'kaart'); } });
-  if (k.troef) troefLog(p, '');
+  if (k.troef) { if (troevenMee().length) troefLog(p, ''); else boek(p, TROEF_GELD, 'kaart'); }
   // de sprong onthoudt welke kaart hem veroorzaakte, zodat het scherm die kaart kan tonen voordat de pion verder gaat
   const kaart = [stapel, i];
   if (k.afwas) { naarAfwas(p); if (S.zet && S.zet.via.length) S.zet.via[S.zet.via.length - 1].kaart = kaart; }
@@ -605,7 +641,7 @@ function voerUit(pid, a) {
       else if (id === 'nogeen') { S.stage = 'roll'; zeg(' en gooit nog een keer'); }
       else if (id === 'feest') { p.feest = true; zeg(': dubbele huur tot de volgende beurt'); }
       else if (id === 'slinger') { S.level[d] = (S.level[d] || 0) + 1; zeg(` bij ${C.vakken[d].naam}`); }
-      else if (id === 'losknoop') { if (S.level[d] > 1) S.level[d]--; else delete S.level[d]; zeg(`: een slinger minder bij ${C.vakken[d].naam}`); }
+      else if (id === 'losknoop') { if (S.level[d] > 1) S.level[d]--; else delete S.level[d]; zeg(`: een ${sier()} minder bij ${C.vakken[d].naam}`); }
       else if (id === 'corvee') { q.skip = 1; zeg(`: ${q.name} moet afwassen`); }
       else if (id === 'graai') { const x = q.troef.splice(Math.floor(Math.random() * q.troef.length), 1)[0]; p.troef.push(x); zeg(` en pakt ${TROEVEN[x] ? TROEVEN[x].naam : 'een troef'} van ${q.name}`); }
       else if (id === 'uitkoop') {

@@ -11,7 +11,7 @@ let verstuurd = 0;
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(__dirname + '/config.js', 'utf8'), ctx);
 vm.runInContext(fs.readFileSync(__dirname + '/regels.js', 'utf8') +
-  '\nthis.T = { get S() { return S; }, set S(x) { S = x; }, C, handel, nieuweStand, huur, huurKeer, vermogen, verkoopWaarde, magVersieren, groepVol, ruilbaar, schoon, GEBEURTENISSEN, TROEVEN, MAX_TROEF, magTroef, troefDoelen, geefTroef, koopPrijs, slingerKost, uitkoopPrijs, quizVragen, uitBak, nieuweGebeurtenis, startMini };', ctx);
+  '\nthis.T = { get S() { return S; }, set S(x) { S = x; }, C, handel, nieuweStand, huur, huurKeer, vermogen, verkoopWaarde, magVersieren, groepVol, ruilbaar, schoon, GEBEURTENISSEN, TROEVEN, MAX_TROEF, magTroef, troefDoelen, geefTroef, koopPrijs, slingerKost, uitkoopPrijs, quizVragen, uitBak, nieuweGebeurtenis, startMini, troevenMee, gebeurtenissenMee, minisMee, kaartTekst };', ctx);
 const { T } = ctx, C = T.C, N = C.vakken.length;
 if (process.env.JUB_CFG) {
   const { huurKeer, ...rest } = JSON.parse(process.env.JUB_CFG);      // huurKeer: alle kale huren zoveel keer
@@ -544,6 +544,119 @@ function nieuweTests() {
   rustig('p0'); rustig('p1'); rustig('p2'); eis(T.S.ronde === 2 && T.S.gebeurtenis && T.S.mini && T.S.mini.seq === 1, 'oud spel: gaat verder met gebeurtenissen en minispelen'); controleer('oud spel v18');
 }
 
+// ---------------------------------------------------------------- wat er in de maker uitgezet of aangekleed kan worden
+const metEditie = (velden, fn) => {
+  const oud = {}; Object.keys(velden).forEach(k => { oud[k] = k in C ? { w: C[k] } : null; if (velden[k] === undefined) delete C[k]; else C[k] = velden[k]; });
+  try { return fn(); } finally { Object.keys(oud).forEach(k => { if (oud[k]) C[k] = oud[k].w; else delete C[k]; }); }
+};
+function editieTests() {
+  let S;
+  const kaal = { groepen: {}, vakken: [], kaarten: {} }, sch = x => T.schoon({ ...kaal, ...x });
+  const TR = Object.keys(T.TROEVEN), GB = Object.keys(T.GEBEURTENISSEN), MS = ['quiz', 'kaarsjes', 'stop', 'onthoud', 'ballon'];
+  const VELDEN = ['uiterlijk', 'feest', 'minispellen', 'troevenUit', 'gebeurtenissenUit'];
+
+  // schoonmaken: een oude editie krijgt er niets bij, onzin valt terug op de standaard, goede keuzes blijven staan
+  eis(VELDEN.every(k => !(k in sch({}))), 'editie: een oude editie krijgt geen lege velden');
+  const FOTO = 'data:image/jpeg;base64,/9j/AAAA', ONZIN = [null, undefined, 5, NaN, true, 'x', [], {}, [null], [5, {}, ['stuur']], '__proto__', '<img src=x onerror=alert(1)>', { tafel: 5 }, { tafel: 'constructor' }, { tafel: ['pruim'] }, { begroeting: {}, foto: {} }, { foto: 'javascript:alert(1)' }, { foto: 'data:text/html;base64,AAAA' }, { foto: 'data:image/svg+xml;base64,AAAA' }, { foto: 'https://ergens.nl/x.jpg' }, { foto: FOTO + '" onerror="x' }];
+  ONZIN.forEach(x => VELDEN.forEach(k => {
+    const r = sch({ [k]: x }), w = r[k], wat = `editie: ${k} met ${JSON.stringify(x)}`;
+    if (k === 'uiterlijk') eis(w.tafel === 'turkoois', wat + ' hoort turkoois te zijn');
+    else if (k === 'feest') eis(w.begroeting === '' && w.foto === '', wat + ' hoort leeg te zijn');
+    else eis(Array.isArray(w) && w.every(i => typeof i === 'string' && /^\w+$/.test(i)), wat + ' hoort een lijst met namen te zijn');
+    metEditie({ [k]: w }, () => { eis(T.minisMee().length === 5, wat + ': alle minispelen'); eis(k !== 'troevenUit' || T.troevenMee().length === TR.length, wat + ': alle troeven'); eis(k !== 'gebeurtenissenUit' || T.gebeurtenissenMee().length === GB.length, wat + ': alle gebeurtenissen'); });
+    // ook als er onzin in de editie zelf staat (zonder schoonmaken) mag er niets stukgaan
+    metEditie({ [k]: x }, () => { S = nieuw(3, 12); rustig('p0'); rustig('p1'); rustig('p2'); controleer(wat); });
+  }));
+  ['turkoois', 'nachtblauw', 'bosgroen', 'pruim'].forEach(t => eis(sch({ uiterlijk: { tafel: t, palet: 'tuinfeest' } }).uiterlijk.tafel === t, `editie: tafelkleur ${t} blijft staan`));
+  const f = sch({ feest: { jubilaris: 'Ria', begroeting: '  <b>Welkom</b> ' + 'x'.repeat(400), foto: FOTO } }).feest;
+  eis(f.begroeting.startsWith('bWelkom/b') && f.begroeting.length === 240 && f.foto === FOTO && f.jubilaris === 'Ria', 'editie: begroeting zonder html en ingekort, foto en naam blijven');
+  eis(JSON.stringify(sch({ minispellen: ['stop', 'stop', 'bestaatniet', 'quiz'] }).minispellen) === '["stop","quiz"]', 'editie: alleen bestaande minispelen, zonder dubbele');
+  eis(T.minisMee([]).join() === MS.slice(1).join() && T.troevenMee().length === 10 && T.gebeurtenissenMee().length === 10, 'editie: zonder keuzes doet alles mee');
+
+  // minispelen los uit te zetten
+  const speelMinis = n => { const uit = new Set(); S = nieuw(2, 12); for (let k = 0; k < n; k++) { S.mini = null; S.stage = 'roll'; T.startMini(); uit.add(S.mini ? S.mini.soort : 'geen'); controleer('minispelen kiezen'); } return [...uit].sort().join(); };
+  MS.forEach(x => {
+    eis(metEditie({ minispellen: MS.filter(y => y !== x) }, () => speelMinis(40)) === MS.filter(y => y !== x).sort().join(), `mini: ${x} staat uit, de rest komt voorbij`);
+    eis(metEditie({ minispellen: [x] }, () => speelMinis(8)) === x, `mini: alleen ${x}`);
+  });
+  eis(metEditie({ minispellen: [] }, () => speelMinis(40)) === [...MS].sort().join(), 'mini: een lege lijst betekent alles');
+  metEditie({ minispellen: ['quiz'], quiz: [] }, () => {
+    eis(!T.minisMee().length, 'mini: alleen een quiz zonder vragen is niets');
+    S = nieuw(2, 12); rustig('p0'); rustig('p1'); eis(S.ronde === 2 && !S.mini && S.stage === 'roll' && S.turn === 0 && S.miniSeq === 0, 'mini: niets te spelen, dan gaat de beurt gewoon door'); controleer('geen minispel');
+    gooi('p0', 1, 2); eis(S.rollSeq === 3, 'mini: en er kan gewoon gegooid worden');
+  });
+  // midden in een spel een andere keuze: wat er nog in de loting zat, telt niet meer mee
+  S = nieuw(2, 12); T.startMini(); S.schud.mini = ['stop', 'ballon']; metEditie({ minispellen: ['kaarsjes'] }, () => { S.mini = null; T.startMini(); eis(S.mini.soort === 'kaarsjes', 'mini: oude loting met uitgezette spelen'); });
+
+  // troeven los uit te zetten
+  const deel = n => { const uit = new Set(); for (let k = 0; k < n; k++) { S = nieuw(6, 12); S.players.forEach(p => { while (T.geefTroef(p)) { /* tas vullen */ } p.troef.forEach(t => uit.add(t)); }); controleer('troeven kiezen'); } return [...uit].sort(); };
+  TR.forEach(x => eis(metEditie({ troevenUit: [x] }, () => deel(25)).join() === TR.filter(y => y !== x).sort().join(), `troef: ${x} staat uit, de rest komt voorbij`));
+  metEditie({ troevenUit: TR.filter(x => x !== 'feest' && x !== 'slinger') }, () => {
+    S = nieuw(4, 12); eis(S.players.every(p => p.troef.length === 1 && ['feest', 'slinger'].includes(p.troef[0])), 'troef: is er geen startroef over, dan begint iedereen met een andere');
+    T.geefTroef(P(0)); eis(T.geefTroef(P(0)) === undefined && P(0).troef.length === 2, 'troef: wie alles al heeft, krijgt er geen meer bij'); controleer('twee troeven');
+  });
+  metEditie({ troevenUit: TR.filter(x => x !== 'taxi') }, () => { S = nieuw(2, 12); C.vakken.forEach((v, i) => { if (v.prijs > 0) S.owner[i] = 'p1'; }); P(0).troef = []; eis(T.geefTroef(P(0)) === undefined && !P(0).troef.length, 'troef: alleen de bus en geen vrije plek meer, dan niets'); });
+
+  // geen enkele troef: niemand krijgt er een, en alles wat er een zou geven doet iets zinnigs
+  metEditie({ troevenUit: TR }, () => {
+    const leeg = wat => { eis(S.players.every(p => !p.troef.length), `zonder troeven: ${wat} geeft er toch een`); eis(!S.log.some(t => /troef/i.test(t)), `zonder troeven: ${wat} heeft het over een troef: ${S.log.filter(t => /troef/i.test(t))}`); controleer('zonder troeven: ' + wat); };
+    S = nieuw(4, 12); leeg('de start');
+    P(0).pos = N - 2; gooi('p0', 1, 2); eis(P(0).cash >= C.startGeld + C.salaris - 100, 'zonder troeven: Start geeft nog salaris'); leeg('Start');
+    S = nieuw(4, 12); P(0).pos = C.afwasVak - 3; gooi('p0', 1, 2); eis(P(0).cash === C.startGeld && S.stage === 'done', 'zonder troeven: de keuken'); leeg('de keuken');
+    const [st, i] = Object.entries(C.kaarten).map(([s, l]) => [s, l.findIndex(k => k.troef)]).find(x => x[1] >= 0), vak = C.vakken.findIndex(v => v.stapel === st);
+    S = nieuw(4, 12); S.stapels[st] = [i]; P(0).pos = (vak - 3 + N) % N; const voor = P(0).pos > vak ? C.salaris : 0; gooi('p0', 1, 2);
+    eis(P(0).cash >= C.startGeld + voor + 50 && S.fx.lijst.some(e => e.pid === 'p0' && e.r === 'kaart' && e.d === 50), 'zonder troeven: de kaart geeft een klein bedrag'); leeg('een kaart');
+    eis(!/troef/.test(T.kaartTekst(C.kaarten[st][i])) && T.kaartTekst(C.kaarten[st][i]).includes('50'), 'zonder troeven: de kaart zegt wat je krijgt');
+    S = nieuw(4, 12); T.startMini(); S.players.forEach((p, n) => T.handel(p.id, { t: 'mini', seq: S.mini.seq, score: 10 * (n + 1) })); eis(S.mini.uitslag && S.mini.uitslag[0].prijs > 0 && !S.mini.uitslag.some(u => 'troef' in u), 'zonder troeven: de winnaar krijgt alleen geld'); leeg('een minispel');
+    eis(!T.gebeurtenissenMee().includes('cadeautjes'), 'zonder troeven: geen cadeauregen');
+    S = nieuw(3, 40); for (S.ronde = 2; S.ronde < 40; S.ronde++) { T.nieuweGebeurtenis(); eis(!S.gebeurtenis || S.gebeurtenis.id !== 'cadeautjes', 'zonder troeven: toch cadeauregen'); } S.ronde = 2; S.gebeurtenis = null; leeg('gebeurtenissen');
+  });
+  eis(T.kaartTekst({ tekst: 'Je krijgt een troef.', troef: true }) === 'Je krijgt een troef.' && T.kaartTekst(null) === '' && T.kaartTekst({}) === '', 'kaarttekst: met troeven blijft hij zoals hij is');
+
+  // gebeurtenissen los uit te zetten
+  const jaar = () => { const uit = new Set(); let vorig = ''; S = nieuw(3, 60); geef('p0', ...eersteVan('A'), eersteVan('F')[0]); for (S.ronde = 2; S.ronde < 45; S.ronde++) { T.nieuweGebeurtenis(); const id = S.gebeurtenis ? S.gebeurtenis.id : 'geen'; eis(id === 'geen' || id !== vorig, `gebeurtenis: ${id} twee rondes achter elkaar`); uit.add(vorig = id); } return [...uit].sort().join(); };
+  GB.forEach(x => {
+    eis(metEditie({ gebeurtenissenUit: [x] }, jaar) === GB.filter(y => y !== x).sort().join(), `gebeurtenis: ${x} staat uit, de rest komt voorbij`);
+    const alleen = metEditie({ gebeurtenissenUit: GB.filter(y => y !== x) }, jaar); eis(alleen === ['geen', x].sort().join(), `gebeurtenis: alleen ${x}, om de ronde (kwam: ${alleen})`);
+  });
+  eis(metEditie({ gebeurtenissenUit: GB }, jaar) === 'geen' && metEditie({ gebeurtenissen: false }, jaar) === 'geen', 'gebeurtenissen: allemaal uit');
+  metEditie({ gebeurtenissenUit: GB }, () => { S = nieuw(2, 12); rustig('p0'); rustig('p1'); eis(S.ronde === 2 && !S.gebeurtenis && S.stage === 'mini', 'gebeurtenissen: uit, dan gaat de ronde gewoon door'); controleer('geen gebeurtenissen'); });
+
+  // de namen in de teksten volgen de editie
+  eis(T.TROEVEN.slinger.naam === 'Gratis slinger' && T.TROEVEN.losknoop.tekst === 'Haal een slinger weg bij een ander.' && T.TROEVEN.uitkoop.tekst === 'Koop een plek van een ander voor anderhalf keer de prijs, ook als die niet wil.', 'teksten: standaard zoals ze waren');
+  metEditie({ upgradeNaam: 'lampion', uitkoopKeer: 2 }, () => {
+    eis(T.TROEVEN.slinger.naam === 'Gratis lampion' && T.TROEVEN.slinger.tekst.includes('een lampion op') && T.TROEVEN.losknoop.tekst.includes('een lampion weg'), 'teksten: troeven met de eigen versiering');
+    eis(T.GEBEURTENISSEN.rommelmarkt.tekst.includes('lampions') && T.GEBEURTENISSEN.taxatie.tekst.includes('lampions'), 'teksten: gebeurtenissen met de eigen versiering');
+    eis(![...Object.values(T.TROEVEN), ...Object.values(T.GEBEURTENISSEN)].some(t => /slinger/i.test(t.naam + t.tekst)) && T.TROEVEN.uitkoop.tekst.includes('twee keer de prijs'), 'teksten: nergens meer slinger, en de goede uitkoopprijs');
+    S = nieuw(2, 12); geef('p1', ...eersteVan('A')); S.level[eersteVan('A')[0]] = 2; P(0).troef = ['losknoop']; T.handel('p0', { t: 'troef', id: 'losknoop', doel: eersteVan('A')[0] }); eis(S.log.some(t => t.includes('een lampion minder bij')) && !S.log.some(t => /slinger/.test(t)), 'teksten: het logboek ook');
+  });
+  [[1, 'voor de gewone prijs,'], [1.25, 'voor 1,25 keer de prijs,'], [3, 'voor drie keer de prijs,'], [undefined, 'voor anderhalf keer de prijs,']].forEach(([k, t]) => metEditie({ uitkoopKeer: k }, () => eis(T.TROEVEN.uitkoop.tekst.includes(t), `teksten: uitkoop ${k} keer: ${T.TROEVEN.uitkoop.tekst}`)));
+
+  // begroeting en foto horen bij de editie, niet bij de stand die bij elke zet verstuurd wordt
+  metEditie({ feest: { begroeting: 'WELKOMTEKST'.repeat(20), foto: 'data:image/jpeg;base64,' + 'A'.repeat(200000) } }, () => { S = nieuw(6, 12); rustig('p0'); controleer('grote foto'); eis(!/WELKOMTEKST|base64/.test(JSON.stringify(S)), 'foto en begroeting gaan niet mee met de stand'); });
+}
+// Hele potjes met onderdelen uit: alles uit, alleen nog een beetje, en willekeurige keuzes. Elk potje moet uitgespeeld worden
+// en wat uit staat mag nergens opduiken.
+function keuzePotjes(aantal) {
+  const TR = Object.keys(T.TROEVEN), GB = Object.keys(T.GEBEURTENISSEN), MS = ['quiz', 'kaarsjes', 'stop', 'onthoud', 'ballon'], wat = l => l.filter(() => Math.random() < 0.6);
+  let minis = 0, troeven = 0;
+  for (let n = 0; n < aantal && fouten <= 5; n++) {
+    const v = n < 5 ? { troevenUit: TR, gebeurtenissenUit: GB, minispellen: ['quiz'], quiz: [] } : { troevenUit: wat(TR), gebeurtenissenUit: wat(GB), minispellen: wat(MS), ...(n % 3 ? {} : { quiz: [] }) };
+    metEditie(v, () => {
+      const mee = T.minisMee(), x = potje(2 + n % 5, 'keuze ' + n, n % 4 ? 12 : 0, () => {
+        const S = T.S, wie = 'keuzepotje ' + n + ' ' + JSON.stringify(v).slice(0, 200);
+        eis(S.players.every(p => p.troef.every(t => !v.troevenUit.includes(t))), wie + ': een uitgezette troef');
+        eis(!S.gebeurtenis || !v.gebeurtenissenUit.includes(S.gebeurtenis.id), wie + ': een uitgezette gebeurtenis');
+        eis(!S.mini || mee.includes(S.mini.soort), wie + ': een uitgezet minispel');
+        if (n < 5) eis(!S.mini && !S.gebeurtenis && !S.log.some(t => /troef|minispel/i.test(t)), wie + ': alles staat uit');
+      });
+      eis(x.uitgespeeld, `keuzepotje ${n}: niet uitgespeeld`); minis += x.minis; troeven += x.troeven;
+    });
+  }
+  eis(minis > 0 && troeven > 0, 'keuzepotjes: wat aan staat wordt gespeeld');
+  return aantal;
+}
+
 // ---------------------------------------------------------------- 2. potjes met automatische spelers
 // De automaat speelt ongeveer zoals een mens: koopt meestal, hangt slingers op als er geld over is,
 // probeert af en toe een tweede plek van een kleur te kopen van een ander en verkoopt alleen bij schuld.
@@ -600,7 +713,7 @@ function botZet(nr, tel) {
     T.handel(c.id, { t: 'end' });
   }
 }
-function potje(aantal, nr, maxRondes) {
+function potje(aantal, nr, maxRondes, kijk) {
   nieuw(aantal, maxRondes);
   const tel = { aantal, zetten: 0, beurten: 0, veilingen: 0, ruilen: 0, failliet: 0, troeven: 0, minis: 0 };
   let vorige = -1;
@@ -608,6 +721,7 @@ function potje(aantal, nr, maxRondes) {
     tel.zetten++;
     if (T.S.turn !== vorige) { tel.beurten++; vorige = T.S.turn; }
     botZet(nr, tel);
+    if (kijk) kijk();
     if (!MEET || tel.zetten % 25 === 0) controleer(`potje ${nr} (${aantal} spelers) zet ${tel.zetten}`);      // bij meten telt snelheid
   }
   const S = T.S;
@@ -683,7 +797,7 @@ const aan = { gebeurtenissen: C.gebeurtenissen, miniElke: C.miniElke, potStart: 
 Object.assign(C, { gebeurtenissen: false, miniElke: 0, potStart: 0 });
 regelTests();
 Object.assign(C, aan);
-if (!process.env.JUB_CFG) nieuweTests();
+if (!process.env.JUB_CFG) { nieuweTests(); editieTests(); }
 if (process.argv.includes('los')) { console.log(fouten ? fouten + ' FOUTEN' : 'Losse regels: in orde'); process.exit(fouten ? 1 : 0); }
 console.log(fouten ? 'Losse regels: FOUTEN' : 'Losse regels: in orde');
 const std = C.maxRondes, metLimiet = reeks(MEET ? 500 : 60, std), zonder = reeks(MEET ? 500 : 40, 0);
@@ -695,6 +809,7 @@ tabel(zonder, `${zonder.length} potjes zonder rondelimiet (doorspelen tot er een
 const alle = [...metLimiet, ...zonder], gem = k => Math.round(alle.reduce((s, x) => s + x[k], 0) / alle.length);
 console.log(`Gemiddeld per potje: ${gem('zetten')} acties, ${gem('veilingen')} veilingen, ${gem('ruilen')} ruilvoorstellen, ${gem('troeven')} troeven`);
 eis(gem('troeven') > 3 && gem('minis') > 3, 'potjes: troeven en minispelen worden gespeeld');
+if (!process.env.JUB_CFG) console.log(`Keuzepotjes: ${keuzePotjes(30)} potjes met troeven, gebeurtenissen en minispelen uit; allemaal uitgespeeld`);
 const rm = rommelTest(MEET ? 60 : 25);
 eis(rm.gegooid > 500, 'onzin-test: het spel kwam niet op gang');
 console.log(`Onzin-test: ${rm.acties} willekeurige en kapotte acties tussen ${rm.gegooid} worpen door; de stand bleef geldig`);

@@ -33,7 +33,13 @@
   --boven:100px; --onder:210px; --zij:0px;       /* wat de bediening van het spelscherm afsnoept; --boven meet het spel zelf */
   --veer:cubic-bezier(.2,1.3,.4,1);
   --b-t:env(safe-area-inset-top,0px); --b-o:env(safe-area-inset-bottom,0px);
+  --tafel-midden:#0a666d; --tafel-waas:#0b767d8c; --sluier:#06373da6; --weg:#bfdcda;      /* tussentint van het kleed, waas achter het podium, sluier achter een venster, speler die weg is */
 }
+/* Andere tafelkleuren (keuze in de maker; game.js zet data-tafel op <html>). Het 3D-bord heeft dezelfde vier in bord3d.js (TAFELS).
+   Wit en --op-tafel-zacht halen op elke tafel, ook op de stippen, minstens 4,5:1. */
+html[data-tafel=nachtblauw]{--tafel:#2b4a8f;--tafel-diep:#1f376e;--tafel-licht:#4268bf;--op-tafel-zacht:#dde8fc;--lijn:#8ea9de;--diep:#172a55;--tafel-midden:#254180;--tafel-waas:#2b4a8f8c;--sluier:#111f42a6;--weg:#ccd7ee;--schaduw-1:0 2px 5px #14204033;--schaduw-2:0 8px 22px #14204047}
+html[data-tafel=bosgroen]{--tafel:#2c6e49;--tafel-diep:#1f5236;--tafel-licht:#33825a;--op-tafel-zacht:#edfaf1;--lijn:#7cbd97;--diep:#173f29;--tafel-midden:#26603f;--tafel-waas:#2c6e498c;--sluier:#0e2c1ca6;--weg:#cbe0d3;--schaduw-1:0 2px 5px #12301f33;--schaduw-2:0 8px 22px #12301f47}
+html[data-tafel=pruim]{--tafel:#7a3b78;--tafel-diep:#5b2959;--tafel-licht:#a05a9d;--op-tafel-zacht:#f8e4f6;--lijn:#c48fc2;--diep:#451d44;--tafel-midden:#6b3269;--tafel-waas:#7a3b788c;--sluier:#311330a6;--weg:#e6d3e5;--schaduw-1:0 2px 5px #30163033;--schaduw-2:0 8px 22px #30163047}
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%;background:var(--tafel)}
@@ -104,6 +110,16 @@ label{font-size:.98rem;font-weight:800}
 #kNaam label{font-size:1.1rem}
 #kNaam,#kJoin{position:relative;z-index:1}
 #bNieuw,#bJoin,#bStart{min-height:68px;font-size:1.35rem;font-weight:900;--kh:6px;border-radius:22px}
+/* welkomstwoord en foto uit de editie: op het beginscherm onder Meedoen, in de wachtkamer bovenaan (bij de spelleider onder zijn knoppen) */
+#lobby:not(.leidt)>.titelblok{order:-2}
+#lobby:not(.leidt)>.groet{order:-1}
+.groet{grid-template-columns:auto minmax(0,1fr);align-items:center;gap:1rem;padding:.9rem 1rem}
+.groet img{width:88px;height:88px;object-fit:cover;object-position:50% 30%;border-radius:50%;border:4px solid var(--wit);box-shadow:0 0 0 3px var(--letop),var(--schaduw-1)}
+.groet p{font-weight:600;font-size:1rem;line-height:1.36;white-space:pre-line;overflow-wrap:anywhere}
+.groet p.lang{font-size:.93rem}
+.groet.alleen{grid-template-columns:minmax(0,1fr);justify-items:center;text-align:center}
+.groet.alleen img{width:128px;height:128px}
+.groet.alleen p{text-wrap:balance}
 /* wat je maar af en toe nodig hebt, blijft rustig: op het kleed zelf */
 .paneel>.rij>:is(button.sec,a.knop){--kn:var(--tafel-diep);--kr:var(--diep);--kt:#fff;font-size:.95rem;font-weight:700;padding-inline:.5em}
 #code,.code{text-align:center;font-weight:900;letter-spacing:.25em;text-transform:uppercase}
@@ -183,7 +199,7 @@ body.d3:not(.tv) #kijkKnop{display:grid;place-items:center}
 .sp.aan .n{color:var(--inkt)}
 .sp.aan .tk{box-shadow:0 0 0 2px #fff;animation:wip .6s ease-in-out infinite alternate}
 @keyframes wip{to{transform:translateY(-3px) rotate(7deg)}}
-.sp.weg{--kn:#bfdcda;opacity:1}
+.sp.weg{--kn:var(--weg);opacity:1}
 .sp.weg .tk{filter:grayscale(.8);opacity:.75}
 /* dit ben jij */
 .sp.ik::before{content:"jij";position:absolute;left:calc(.3rem + 12.5px);bottom:-6px;z-index:1;translate:-50% 0;padding:0 .55em .1em;border-radius:99px;background:var(--inkt);color:#fff;font-size:.68rem;line-height:1.35;font-weight:800}
@@ -321,7 +337,7 @@ body.bezig .hoofd.gooi{animation:none}
 
 /* ============================== 5 vensters ============================== */
 /* op de telefoon schuift een venster van onderen in beeld; het bord blijft erboven zichtbaar */
-.overlay{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:8px;background:#06373da6;padding-top:calc(56px + var(--b-t));animation:vervaag .18s}
+.overlay{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:8px;background:var(--sluier);padding-top:calc(56px + var(--b-t));animation:vervaag .18s}
 @keyframes vervaag{from{opacity:0}}
 #vraagModal{z-index:40}
 .venster{width:100%;max-width:520px;max-height:86vh;flex:0 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;background:var(--papier);color:var(--inkt);border-radius:var(--r-l) var(--r-l) 0 0;box-shadow:0 -10px 30px #06373d59;padding-bottom:var(--b-o);scrollbar-width:thin;scrollbar-color:var(--papier-3) #0000}
@@ -354,6 +370,7 @@ body.bezig .hoofd.gooi{animation:none}
 .menu button[aria-pressed=false]{--kn:var(--papier-2);--kt:var(--inkt-zacht)}
 .menu button[aria-pressed=false] .pl{filter:grayscale(1);opacity:.6}
 .cijfers{display:grid;grid-template-columns:1fr 1.5fr .8fr;text-align:center;background:var(--wit);border-radius:var(--r-m);box-shadow:var(--schaduw-1);padding:.6rem .3rem .65rem}
+.cijfers.twee{grid-template-columns:1fr 1.3fr}
 .cijfers>div+div{border-left:2px solid var(--papier-2)}
 .cijfers small{display:block;color:var(--inkt-zacht);font-size:.82rem;font-weight:600}
 .cijfers b{font-size:1.5rem;font-weight:900;letter-spacing:-.02em;line-height:1.2;font-variant-numeric:tabular-nums}
@@ -366,6 +383,11 @@ body.bezig .hoofd.gooi{animation:none}
 .deedkop b{font-weight:800}
 .deedkop small{display:block;color:var(--inkt-zacht);font-weight:500;font-size:.87rem}
 .groepje .deedkop+.deedkop{border-top:1.5px solid var(--papier-2)}
+/* de naam van een kleur, als de maker die heeft ingevuld */
+.groepkop{font-size:1.02rem;font-weight:900;letter-spacing:-.01em;line-height:1.2;overflow-wrap:anywhere}
+.groepje .groepkop{background:var(--g);padding:.38rem .75rem .42rem .3rem}
+.in>.groepkop{display:flex;align-items:center;gap:.5em;margin:.35rem 0 -.25rem}
+.in>.groepkop::before{content:"";flex:none;width:18px;height:18px;border-radius:6px;background:var(--g);box-shadow:var(--schaduw-1)}
 .van{flex:none;font-size:.93rem;font-weight:800}
 .van .tk{margin-right:.35em}
 .van.vrij{color:var(--inkt-zacht);font-weight:700}
@@ -495,7 +517,7 @@ body.bezig .hoofd.gooi{animation:none}
 /* ============================== 7 podium ============================== */
 /* zonnestralen achter het podium */
 #einde{position:fixed;inset:0;z-index:18;overflow:auto;display:grid;padding:calc(1rem + var(--b-t)) 1rem calc(1.2rem + var(--b-o));
-  background:radial-gradient(circle at 50% 38%,#fff0 0 12%,#0b767d8c 60%),repeating-conic-gradient(from 0deg at 50% 38%,#17a3a2 0 9deg,#0b767d 0 18deg)}
+  background:radial-gradient(circle at 50% 38%,#fff0 0 12%,var(--tafel-waas) 60%),repeating-conic-gradient(from 0deg at 50% 38%,var(--tafel-licht) 0 9deg,var(--tafel) 0 18deg)}
 .ein{width:100%;max-width:460px;margin:auto;display:grid;gap:.8rem;text-align:center}
 .beker{height:min(18vh,140px);margin:auto;filter:drop-shadow(0 8px 10px #06373d66);animation:deinen 1.6s ease-in-out infinite alternate}
 .ein h2{justify-self:center;background:var(--tafel-diep);border-radius:var(--r-l);padding:.16em .55em .2em;box-shadow:0 6px 16px #06373d59;font-size:clamp(2.3rem,10.5vw,3.2rem);font-weight:900;letter-spacing:-.025em;line-height:1.02;text-shadow:0 1px 0 var(--tafel-diep),0 2px 0 var(--tafel-diep),0 3px 0 var(--tafel-diep),0 4px 0 var(--tafel-diep),0 9px 16px #06373d80;overflow-wrap:anywhere}
@@ -617,9 +639,12 @@ body.venster-open #toasts,body:not([data-scherm=game]) #toasts{top:calc(8px + va
   #home .feesttafel{justify-self:stretch;margin:1.6rem 0 0;padding-top:2rem}
   .feesttafel img{width:min(17%,17vh)}
   .feesttafel img:nth-child(3){width:min(38%,36vh)}
-  #lobby{grid-template-rows:auto auto auto 1fr}
+  #lobby{grid-template-rows:auto auto auto auto 1fr}
   #lobby>*{grid-column:1}
-  #lobby>#kCode+.kaartje{grid-column:2;grid-row:1/span 4}
+  #lobby>#kCode+.kaartje{grid-column:2;grid-row:1/span 5}
+  .groet p{font-size:1.1rem}
+  .groet p.lang{font-size:1rem}
+  .groet img{width:112px;height:112px}
   #lobby .titelblok{margin-bottom:.8rem}
 }
 /* tv: iedereen kijkt mee van een afstand. Geen knoppen, grote letters, en in plaats van het paneel wie er aan de beurt is. */

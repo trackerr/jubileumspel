@@ -29,7 +29,7 @@ const pasHuur = prijs => Math.max(1, Math.round(prijs * 0.15));
 const GR = Object.assign({ prijs: { min: 20, max: 2000, stap: 10 }, upgrade: { min: 10, max: 1000, stap: 10 }, huur: { min: 1, max: 1000, stap: 1 }, bedrag: { min: 10, max: 1000, stap: 10 } }, {
   startGeld: { min: 500, max: 5000, stap: 100 }, salaris: { min: 0, max: 1000, stap: 50 }, steun: { min: 0, max: 1000, stap: 50 }, doorstart: { min: 100, max: 2000, stap: 50 },
   potStart: { min: 0, max: 2000, stap: 50 }, afkoop: { min: 10, max: 500, stap: 10 }, maxRondes: { min: 3, max: 30, stap: 1 }, finaleHuur: { min: 1, max: 5, stap: 1 },
-  duurderPer: { min: 4, max: 15, stap: 1 }, slingerVanaf: { min: 1, max: 3, stap: 1 }, factor: { min: 2, max: 20, stap: 0.5 }, voertuig: { min: 5, max: 1000, stap: 5 }, veilTijd: { min: 10, max: 60, stap: 5 } });
+  duurderPer: { min: 4, max: 15, stap: 1 }, slingerVanaf: { min: 1, max: 3, stap: 1 }, factor: { min: 2, max: 20, stap: 0.5 }, voertuig: { min: 5, max: 1000, stap: 5 }, veilTijd: { min: 10, max: 60, stap: 5 }, uitkoopKeer: { min: 1, max: 5, stap: 0.5 } });
 
 Maker.css('bord', `
 .b-bord{container-type:inline-size;width:100%;max-width:680px;margin-inline:auto}
@@ -38,7 +38,7 @@ Maker.css('bord', `
 button.b-v{cursor:pointer;touch-action:manipulation}
 .b-v .b-s{position:absolute;inset:0 0 auto 0;height:2.2cqw;background:var(--g)}
 .b-v.b-hoek{background:var(--letop-licht)}
-.b-v .b-i{font-size:5.4cqw;line-height:1;margin-top:1.8cqw;display:block}
+.b-v .b-i{font-size:5.4cqw;line-height:1;margin-top:1.8cqw;display:block;pointer-events:none}
 .b-v.b-hoek .b-i{margin-top:0;font-size:6.6cqw}
 .b-v .b-i img{width:1.15em;height:1.15em;object-fit:contain;display:block}
 .b-v .b-n,.b-v .b-p{display:none}
@@ -47,19 +47,31 @@ button.b-v{cursor:pointer;touch-action:manipulation}
 @media(hover:hover){button.b-v:hover{box-shadow:0 0 0 .7cqw var(--letop);z-index:3}}
 button.b-v:focus-visible{outline:3px solid var(--inkt);outline-offset:1px;z-index:4}
 @container (min-width:520px){
-  .b-v{justify-content:flex-start}
   .b-v .b-s{height:1.7cqw}
-  .b-v .b-i{font-size:2.75cqw;margin-top:1.95cqw;flex:none}
-  .b-v.b-hoek .b-i{font-size:4.4cqw;margin-top:1cqw}
-  .b-v .b-n{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;font-weight:700;flex:none;line-height:1.02;padding-bottom:.18em;font-size:max(1.55cqw,9.5px);max-width:100%;padding-inline:1px;overflow-wrap:anywhere;margin-top:.3cqw}
-  .b-v .b-n.b-lang{font-size:max(1.35cqw,9px)}
-  .b-v .b-p{display:block;flex:none;line-height:1.1;font-size:max(1.45cqw,9.5px)}
+  /* de naam en de prijs krijgen eerst hun plek, het plaatje neemt wat er over is; pasNamen() maakt een te lange naam kleiner */
+  .b-v .b-i{font-size:2.75cqw;margin-top:2cqw;flex:1 1 0;min-height:0;width:100%;max-height:3.6cqw;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center}
+  .b-v.b-hoek .b-i{font-size:4.4cqw;margin-top:.8cqw;max-height:5.4cqw}
+  .b-v .b-i img{width:auto;height:100%;min-height:0;max-width:100%}
+  .b-v .b-n{display:block;font-weight:700;flex:none;line-height:1.04;padding-bottom:.12em;font-size:calc(max(1.6cqw,9.5px)*var(--fit,1));max-width:100%;padding-inline:1px;overflow-wrap:normal;margin-top:.2cqw}
+  .b-v .b-n.b-breek{overflow-wrap:anywhere}
+  .b-v .b-p{display:block;flex:none;line-height:1.1;font-size:max(1.5cqw,9.5px);padding-bottom:.25cqw}
   .b-v .b-e{bottom:auto;top:.3cqw;width:1.9cqw;height:1.9cqw}
 }
 .b-midden{grid-area:2/2/9/9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.6cqw;background:#a9d68a;border-radius:1.6cqw;color:var(--inkt);text-align:center;padding:3cqw;min-width:0;overflow:hidden}
-.b-midden b{background:var(--hoofd);color:#fff;border-radius:1.6cqw;padding:.45em .8em;font-size:clamp(14px,5cqw,30px);line-height:1.15;overflow-wrap:anywhere;max-width:100%}
-.b-midden span{font-weight:700;font-size:clamp(12px,3.4cqw,19px);overflow-wrap:anywhere;max-width:100%}
-.b-midden small{font-size:clamp(12px,3cqw,15px)}
+.b-midden>b{background:var(--hoofd);color:#fff;border-radius:1.6cqw;padding:.45em .8em;font-size:clamp(14px,5cqw,30px);line-height:1.15;overflow-wrap:anywhere;max-width:100%}
+.b-midden>span{font-weight:700;font-size:clamp(12px,3.4cqw,19px);overflow-wrap:anywhere;max-width:100%}
+.b-midden>small{font-size:clamp(12px,3cqw,15px)}
+/* het vak waar je op tikt of naar wijst, groot in het midden van het bord */
+.b-loep{display:grid;justify-items:center;gap:.5rem;width:100%;max-width:300px;min-width:0}
+.b-loep-t{display:grid;justify-items:center;gap:.1rem;max-width:100%;background:var(--papier);border-radius:14px;padding:.55rem .8rem .5rem;border-top:9px solid var(--g);box-shadow:var(--schaduw-1);line-height:1.2;min-width:min(100%,150px)}
+.b-loep-t .pl{width:44px;height:44px;font-size:34px}
+.b-loep-t b{font-size:1.02rem;overflow-wrap:anywhere;hyphens:auto}
+.b-loep-t small{font-size:.9rem;color:var(--inkt-zacht);font-weight:600}
+.b-loep-k{display:grid;grid-template-columns:48px minmax(0,1fr) 48px;gap:.4rem;width:100%}
+.b-loep-k .knop{padding-inline:.3em;background:var(--wit);box-shadow:var(--schaduw-1)}
+.b-loep-k .knop:nth-child(2){background:var(--inkt);color:#fff}
+.b-kijkt .b-midden{padding:1.6cqw}.b-kijkt .b-midden>span,.b-kijkt .b-midden>small{display:none}
+@container (max-width:519px){.b-kijkt .b-midden>b{display:none}}
 
 .b-legenda{display:flex;flex-wrap:wrap;gap:.3rem 1rem;font-size:.92rem;color:var(--inkt-zacht);margin:.7rem 0 0}
 .b-legenda i{display:inline-block;width:.8em;height:.8em;border-radius:50%;background:var(--goed-diep);margin-right:.4em;vertical-align:-.05em}
@@ -81,11 +93,11 @@ button.b-v:focus-visible{outline:3px solid var(--inkt);outline-offset:1px;z-inde
 .b-pk:focus-visible{outline:3px solid var(--inkt);outline-offset:2px}
 .b-in{position:relative;min-width:0}
 .b-in input,input.b-num{box-sizing:border-box;font:inherit;font-weight:700;width:100%;min-height:52px;border:2px solid #a08f72;border-radius:14px;background:var(--wit);color:var(--inkt);padding:.4em .7em}
-.b-in input{padding-right:2.4em}
-.b-in input::placeholder{color:#6b6480;font-weight:500;opacity:1}
+.b-in input{padding-inline:.6em}.b-in input::placeholder{color:#6b6480;font-weight:500;opacity:1}
+.b-in.b-lang input{font-size:.92rem}
 .b-in input:focus,input.b-num:focus{outline:none;border-color:var(--inkt);box-shadow:0 0 0 4px var(--letop)}
 .b-in.b-ok input{border-color:var(--goed-diep)}
-.b-vink{position:absolute;right:.8em;top:50%;transform:translateY(-50%);color:var(--goed-diep);font-weight:800;visibility:hidden;pointer-events:none}
+.b-vink{position:absolute;right:10px;top:-8px;width:20px;height:20px;display:grid;place-items:center;border-radius:50%;background:var(--goed-diep);color:#fff;font-size:13px;line-height:1;font-weight:800;visibility:hidden;pointer-events:none}
 .b-ok .b-vink{visibility:visible}
 .b-hint{grid-column:2;margin:-.2rem 0 0;font-size:.92rem;color:var(--inkt)}
 .b-hint:empty{display:none}
@@ -139,33 +151,74 @@ input.b-num{padding-inline:.5em;text-align:right;-moz-appearance:textfield}
 .b-vier label{font-size:.9rem;font-weight:700}
 .b-stap{display:flex;gap:.6rem;justify-content:space-between;margin:0 0 .9rem}
 .b-stap button{flex:1;min-width:0}
+.b-aanuit{display:grid}.b-aanuit>.veld{padding:.45rem 0;border-top:1px solid var(--papier-2)}.b-aanuit>.veld:first-child{border-top:0}
+.b-aanuit+h3{margin-top:.4rem}
 .b-som{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 .b-som td{padding:.4rem 0;border-top:1px solid var(--papier-2)}
 .b-som tr:first-child td{border-top:0}
 .b-som td:last-child{text-align:right;font-weight:800;white-space:nowrap}
 .b-top{display:grid;grid-template-columns:104px minmax(0,1fr);gap:1rem;align-items:center}
-.b-tegel{container-type:inline-size;width:104px;height:112px;position:relative;background:var(--papier);border-radius:12px;box-shadow:0 0 0 4px #d08f50,var(--schaduw-1);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:2px;overflow:hidden;color:var(--inkt);line-height:1.1;padding-top:12px}
+.b-tegel{width:104px;min-height:112px;position:relative;background:var(--papier);border-radius:12px;box-shadow:0 0 0 4px #d08f50,var(--schaduw-1);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:2px;overflow:hidden;color:var(--inkt);line-height:1.1;padding:17px 4px 6px}
 .b-tegel i{position:absolute;inset:0 0 auto 0;height:14px;background:var(--g)}
 .b-tegel .b-i{font-size:38px;line-height:1}.b-tegel .b-i img{width:44px;height:44px;object-fit:contain;display:block}
-.b-tegel b{font-size:14px;max-width:96%;overflow-wrap:anywhere}.b-tegel small{font-size:13px}
-.b-lijstje{margin:.2rem 0 0;padding-left:1.1rem}.b-lijstje li{margin:.35rem 0}
+.b-tegel b{font-size:14px;max-width:100%;hyphens:auto;overflow-wrap:anywhere}.b-tegel small{font-size:13px}
+.b-lijstje{margin:.2rem 0 0;padding:0;list-style:none}.b-lijstje li{margin:.35rem 0}
 .b-plak{box-sizing:border-box;width:100%;min-height:9rem;font:inherit;border:2px solid #a08f72;border-radius:14px;padding:.6em .7em;color:var(--inkt);background:var(--wit)}
 .b-plak:focus{outline:none;border-color:var(--inkt);box-shadow:0 0 0 4px var(--letop)}
 `);
 
 // ---------------------------------------------------------------- het bord als plaatje (ook voor de andere onderdelen)
 const plek = i => i <= 8 ? [9, 9 - i] : i <= 16 ? [17 - i, 1] : i <= 24 ? [1, i - 15] : [i - 23, 9];      // zelfde ligging als in het spel: Start rechtsonder, met de klok mee
+// een naam die niet op zijn vakje past, wordt stap voor stap kleiner; niets valt meer half weg
+function pasNamen(bord) {
+  if (bord.clientWidth < 520) return;
+  bord.querySelectorAll('.b-v').forEach(x => {
+    const n = x.querySelector('.b-n'), i = x.querySelector('.b-i'); if (!n) return;
+    n.style.removeProperty('--fit'); n.classList.remove('b-breek'); let f = 1;
+    const krap = () => n.scrollWidth > n.clientWidth + 1 || x.scrollHeight > x.clientHeight + 1 || i.clientHeight < bord.clientWidth * .022;
+    while (f > .8 && krap()) { f = +(f - .05).toFixed(2); n.style.setProperty('--fit', f); }
+    if (n.scrollWidth > n.clientWidth + 1) n.classList.add('b-breek');      // een heel lang woord: dan toch afbreken
+  });
+}
+const bordKijker = window.ResizeObserver ? new ResizeObserver(l => l.forEach(x => pasNamen(x.target))) : null;
 Maker.tekenBord = (e, o = {}) => {
   const vakjes = e.vakken.map((v, i) => {
-    const [r, k] = plek(i), nm = kort(v), lang = Math.max(...nm.split(/[ -]/).map(w => w.length)) > 11, klas = 'b-v' + (i % 8 ? '' : ' b-hoek') + (o.gekozen === i ? ' b-aan' : '');
+    const [r, k] = plek(i), nm = kort(v), klas = 'b-v' + (i % 8 ? '' : ' b-hoek') + (o.gekozen === i ? ' b-aan' : '');
     const attrs = { class: klas, style: `grid-area:${r}/${k};--g:${kleurVan(e, v)}` };
-    if (o.kies) Object.assign(attrs, { type: 'button', 'data-i': i, tabindex: i === (o.gekozen == null ? 0 : o.gekozen) ? '0' : '-1', 'aria-label': `${v.naam}, ${v.groep ? groepNaam(e, v.groep) : SOORT[v.type]}${v.prijs ? ', ' + geld(v.prijs) : ''}`, title: v.naam, onclick: () => o.kies(i) });
+    if (o.kies) Object.assign(attrs, { type: 'button', 'data-i': i, tabindex: i === (o.gekozen == null ? 0 : o.gekozen) ? '0' : '-1', 'aria-label': `${v.naam}, ${v.groep ? groepNaam(e, v.groep) : SOORT[v.type]}${v.prijs ? ', ' + geld(v.prijs) : ''}`, onclick: ev => tik(i, ev) });
     if (o.kies && o.gekozen === i) attrs['aria-current'] = 'true';
-    return h(o.kies ? 'button' : 'div', attrs, v.type === 'straat' || i % 8 ? h('span.b-s') : null, h('span.b-i', {}, pl(v.ico)), h('span.b-n' + (lang ? '.b-lang' : ''), {}, breek(nm)), v.prijs ? h('span.b-p', {}, geld(v.prijs)) : null,
+    return h(o.kies ? 'button' : 'div', attrs, v.type === 'straat' || i % 8 ? h('span.b-s') : null, h('span.b-i', {}, pl(v.ico)), h('span.b-n', {}, breek(nm)), v.prijs ? h('span.b-p', {}, geld(v.prijs)) : null,
       o.merk && koopbaar(v) && eigen(e, i) ? h('span.b-e') : null);
   });
-  const midden = h('div.b-midden', {}, h('b', {}, e.titel || ''), e.ondertitel ? h('span', {}, e.ondertitel) : null, o.onder ? h('small', {}, o.onder) : null);
+  // Op een telefoon zijn de vakjes te klein om in een keer raak te tikken. Daar zet een tik het vak eerst groot in het midden,
+  // met knoppen om er een op te schuiven en om het te openen. Met een muis of toetsenbord zie je het vak in het midden zodra je
+  // ernaar wijst, en opent een klik of Enter het meteen.
+  const loep = h('div.b-loep', { hidden: true }); let inLoep = -1, vinger = false;
+  function kijk(i, knoppen) {
+    inLoep = i; rooster.classList.toggle('b-kijkt', i >= 0); loep.hidden = i < 0;
+    vakjes.forEach((x, j) => { if (x.classList) x.classList.toggle('b-aan', i >= 0 && knoppen ? j === i : j === o.gekozen); });
+    if (i < 0) return loep.replaceChildren();
+    const v = e.vakken[i], buur = d => { const n = (i + d + 32) % 32; kijk(n, true); const b = loep.querySelectorAll('button')[d < 0 ? 0 : 2]; if (b) b.focus({ preventScroll: true }); };
+    loep.replaceChildren(h('div.b-loep-t', { style: '--g:' + kleurVan(e, v) }, pl(v.ico), h('b', {}, v.naam), h('small', {}, v.prijs ? 'Kost ' + geld(v.prijs) : v.bedrag ? 'Betaal ' + geld(v.bedrag) : SOORT[v.type])),
+      knoppen ? h('div.b-loep-k', {}, knop(Maker.lijn('terug'), () => buur(-1), 'sec', { 'aria-label': 'Vorige vak' }), knop('Veranderen', () => o.kies(i), 'sec', { 'aria-label': v.naam + ' veranderen' }), knop(Maker.lijn('verder'), () => buur(1), 'sec', { 'aria-label': 'Volgende vak' })) : null);
+  }
+  const tik = (i, ev) => { if (vinger && ev && ev.detail !== 0 && vakjes[i].getBoundingClientRect().width < 44 && inLoep !== i) kijk(i, true); else o.kies(i); };
+  const midden = h('div.b-midden', {}, h('b', {}, e.titel || ''), e.ondertitel ? h('span', {}, e.ondertitel) : null, o.onder ? h('small', {}, o.onder) : null, o.kies ? loep : null);
   const rooster = h('div.b-rooster', o.kies ? { role: 'group', 'aria-label': 'Het bord. Loop met de pijltjes langs de vakken en druk op Enter om een vak te bewerken.' } : { role: 'img', 'aria-label': 'Het bord van ' + (e.titel || 'jouw spel') }, ...vakjes, midden);
+  if (o.kies) {
+    const vak = x => x.closest && vakjes.indexOf(x.closest('.b-v'));
+    rooster.addEventListener('pointerdown', ev => { vinger = ev.pointerType !== 'mouse'; }, true);
+    rooster.addEventListener('pointerover', ev => { if (ev.pointerType === 'mouse' && vak(ev.target) >= 0) kijk(vak(ev.target)); });
+    rooster.addEventListener('pointerleave', ev => { if (ev.pointerType === 'mouse') kijk(-1); });
+    rooster.addEventListener('focusin', ev => { if (vak(ev.target) >= 0 && ev.target.matches(':focus-visible')) kijk(vak(ev.target)); });
+    rooster.addEventListener('focusout', ev => { if (vak(ev.target) >= 0 && !vinger) kijk(-1); });
+    // net naast een vakje getikt telt ook: neem het dichtstbijzijnde
+    rooster.addEventListener('click', ev => {
+      if (!vinger || vak(ev.target) >= 0 || loep.contains(ev.target)) return;
+      const af = vakjes.map(x => { const r = x.getBoundingClientRect(); return Math.hypot(Math.max(r.left - ev.clientX, 0, ev.clientX - r.right), Math.max(r.top - ev.clientY, 0, ev.clientY - r.bottom)); }), d = Math.min(...af);
+      if (d < 18) tik(af.indexOf(d), ev);
+    });
+  }
   // een tabstop voor het hele bord; met de pijltjes loop je langs de vakken
   if (o.kies) rooster.addEventListener('keydown', ev => {
     const nu = vakjes.indexOf(document.activeElement); if (nu < 0) return;
@@ -175,7 +228,8 @@ Maker.tekenBord = (e, o = {}) => {
     if (naar < 0 || naar === nu) { if (d) ev.preventDefault(); return; }
     ev.preventDefault(); vakjes[nu].tabIndex = -1; vakjes[naar].tabIndex = 0; vakjes[naar].focus();
   });
-  return h('div.b-bord', {}, rooster);
+  const bord = h('div.b-bord', {}, rooster); if (bordKijker) bordKijker.observe(bord);
+  return bord;
 };
 
 // ---------------------------------------------------------------- ideeen voor namen, passend bij de gelegenheid
@@ -247,7 +301,7 @@ function naamInvoer(i, extra = {}) {
   const inp = h('input', { type: 'text', maxlength: '28', placeholder: std, autocomplete: 'off', autocapitalize: 'sentences', enterkeyhint: 'next', 'data-pad': pad, 'aria-label': extra.label || `Naam in plaats van ${std}`, id: extra.id || null });
   inp.value = nu === std ? '' : nu;
   const doos = h('div.b-in', {}, inp, h('span.b-vink', { 'aria-hidden': 'true' }, '✓'));
-  volg(() => doos.classList.toggle('b-ok', eigen(api.editie, i)));
+  volg(() => { doos.classList.toggle('b-ok', eigen(api.editie, i)); doos.classList.toggle('b-lang', (inp.value || std).length > 20); });
   // een korte naam die bij de standaardnaam hoort, gaat weg zodra de plek een andere naam krijgt (en komt terug als je hem leegmaakt)
   inp.addEventListener('input', () => {
     const n = inp.value.replace(/[<>]/g, '').trim() || std, sk = basis().vakken[i].kort, nuK = api.haal(`vakken.${i}.kort`), k = n === std ? nuK || sk : nuK === sk ? undefined : nuK;
@@ -316,7 +370,10 @@ function tekenNamen(el) {
       } }, pl(ico), n))] : []));
     };
     volg(tekenIdee);
-    return groepKaart(e, g, { titel }, h('div.b-gin', {}, uitleg(`Denk aan: ${id[0]}.`), ...rijen.map(r => r.el), kiesjes));
+    const kleurNaam = LETTERS.includes(g) ? veld.tekst({ label: 'Naam voor deze kleur (mag leeg)', pad: `groepen.${g}.naam`, max: Maker.MAX.groepNaam, hulp: g === 'A' ? 'Staat in het spel boven deze plekken, in het overzicht.' : null, voorbeeld: id[0].length > 14 ? '' : 'Bijv. ' + hoofd(id[0]) }) : null;
+    const kaart = groepKaart(e, g, { titel }, h('div.b-gin', {}, uitleg(`Denk aan: ${id[0]}.`), ...rijen.map(r => r.el), kiesjes, kleurNaam));
+    if (kleurNaam) volg(() => { kaart.querySelector('.b-gkop').firstChild.textContent = groepNaam(api.editie, g); });
+    return kaart;
   };
   const plak = h('textarea.b-plak', { 'aria-label': 'Namen, op elke regel een', placeholder: 'De Stamkroeg\nHet Eerste Huis\nDe Camping' }), uitslag = h('p', { 'aria-live': 'polite' });
   const regels = () => plak.value.split(/\r?\n/).map(x => x.replace(/[<>]/g, '').replace(/^\s*(?:\d+[.)]|[-•*])\s+/, '').trim().slice(0, 28)).filter(Boolean);
@@ -351,7 +408,6 @@ function tekenPrijzen(el) {
     const lijst = inKleur(g), fout = h('p.b-fout', { 'aria-live': 'polite' }), kop = h('h2');
     volg(() => { kop.textContent = groepNaam(api.editie, g); });
     return h('section.b-groep', { style: '--g:' + e.groepen[g].kleur }, h('div.b-gkop', {}, kop), h('div.b-gin', {},
-      veld.tekst({ label: 'Naam voor deze kleur', pad: `groepen.${g}.naam`, max: 20, voorbeeld: ideeen(e, g)[0].length > 20 ? '' : 'Bijv. ' + ideeen(e, g)[0] }),
       h('div.b-tab', {}, h('span.b-kop', {}, 'Plek'), h('span.b-kop', {}, 'Prijs'), h('span.b-kop', {}, 'Huur'),
         ...lijst.flatMap(i => [h('span.b-nm', {}, e.vakken[i].naam), num(`vakken.${i}.prijs`, 'prijs', 'Prijs van ' + e.vakken[i].naam, fout), num(`vakken.${i}.huur`, 'huur', 'Huur van ' + e.vakken[i].naam, fout)]),
         h('span.b-nm', {}, `Een ${up} ophangen`), num(`groepen.${g}.upgrade`, 'upgrade', `Prijs van een ${up} bij ${groepNaam(e, g)}`, fout), h('span')), fout));
@@ -359,7 +415,7 @@ function tekenPrijzen(el) {
   const foutV = h('p.b-fout', { 'aria-live': 'polite' }), foutB = h('p.b-fout', { 'aria-live': 'polite' }), betaal = e.vakken.map((v, i) => i).filter(i => e.vakken[i].type === 'belasting');
   el.append(tabs('prijzen'),
     blok('Alles in één keer', 'Kies hoe duur het bord is. Daarna kun je hieronder nog losse bedragen veranderen.', opties, eigenPeil),
-    blok('Wat betekenen de bedragen?', null, h('ul.b-lijstje', {}, h('li', {}, h('b', {}, 'Prijs: '), 'wat je één keer betaalt om de plek te kopen.'), h('li', {}, h('b', {}, 'Huur: '), 'wat een ander aan jou betaalt, elke keer dat die daar komt.'), h('li', {}, h('b', {}, hoofd(up) + ': '), 'die hang je op bij je eigen plek; dan wordt de huur hoger.'), h('li', {}, h('b', {}, 'Naam van een kleur: '), 'handig voor jezelf in de maker. In het spel zie je alleen de kleur.'))),
+    blok('Wat betekenen de bedragen?', null, h('ul.b-lijstje', {}, h('li', {}, h('b', {}, 'Prijs: '), 'wat je één keer betaalt om de plek te kopen.'), h('li', {}, h('b', {}, 'Huur: '), 'wat een ander aan jou betaalt, elke keer dat die daar komt.'), h('li', {}, h('b', {}, hoofd(up) + ': '), 'die hang je op bij je eigen plek; dan wordt de huur hoger.'))),
     h('div', {}, ...LETTERS.map(kleur),
       groepKaart(e, 'V', { titel: 'Voertuigen' }, h('div.b-gin', {}, h('div.b-tab.b-een', {}, h('span.b-kop', {}, 'Voertuig'), h('span.b-kop', {}, 'Prijs'), ...VOERTUIG.flatMap(i => [h('span.b-nm', {}, e.vakken[i].naam), num(`vakken.${i}.prijs`, 'prijs', 'Prijs van ' + e.vakken[i].naam, foutV)])), foutV,
         uitleg('De huur van voertuigen hangt af van hoeveel je er hebt. '), h('button.b-link', { type: 'button', onclick: () => api.naar('regels') }, 'Huur van voertuigen instellen'))),
@@ -377,9 +433,10 @@ function huurTabel(e, i) {
   if (v.type === 'special') return h('table.b-som', {}, ...e.specialHuur.map((x, n) => rij(`Eigenaar heeft ${n + 1} voertuig${n ? 'en' : ''}`, x)));
   return h('table.b-som', {}, rij('Gewone huur', v.huur), rij('Eigenaar heeft de hele kleur', v.huur * 2), ...e.upgradeFactor.map((f, n) => rij(`Met ${n + 1} ${up}${n ? 's' : ''}`, Math.round(v.huur * f))));
 }
+const metTroef = e => Maker.keuzeAan('troeven', e).length > 0;
 const WAT = {
-  start: e => `Hier begint iedereen. Wie langskomt, krijgt ${geld(e.salaris)} en een troef.`, kaart: () => 'Wie hier komt, trekt een kaart. De kaarten zelf maak je bij Kaarten.',
-  afwas: e => `Hier sta je als je moet afwassen: je slaat een beurt over, of koopt het af voor ${geld(e.afkoop)}. Kom je zomaar langs, dan krijg je een troef.`,
+  start: e => `Hier begint iedereen. Wie langskomt, krijgt ${geld(e.salaris)}${metTroef(e) ? ' en een troef' : ''}.`, kaart: () => 'Wie hier komt, trekt een kaart. De kaarten zelf maak je bij Kaarten.',
+  afwas: e => `Hier sta je als je moet afwassen: je slaat een beurt over, of koopt het af voor ${geld(e.afkoop)}. Kom je zomaar langs, dan ${metTroef(e) ? 'krijg je een troef' : 'gebeurt er niets'}.`,
   naarafwas: e => `Wie hier komt, moet meteen door naar ${e.vakken[8].naam}.`, pot: () => 'Wie hier komt, wint alles wat in de cadeaupot zit.', belasting: () => 'Wie hier komt, betaalt dit bedrag. Het geld gaat in de cadeaupot.',
   special: () => 'Een voertuig kun je kopen, net als een plek. Hoe meer voertuigen je hebt, hoe hoger de huur.', straat: (e, v) => `Een plek om te kopen. Hoort bij ${e.groepen[v.groep].naam || 'kleur ' + (LETTERS.indexOf(v.groep) + 1)}.`
 };
@@ -389,7 +446,7 @@ function tekenEen(el, i) {
   volg(() => { vul(tegel, tegelGroot(api.editie, i)); const kop = document.querySelector('#kop'); if (kop && el.isConnected && api.sub === String(i)) kop.textContent = api.editie.vakken[i].naam; });
   volg(() => { const l = naamLet(api.editie, i); if (hint.dataset.l === l) return; hint.dataset.l = l; vul(hint, l ? let_(l, 'let') : null); });
   const buur = d => (i + d + 32) % 32, { doos } = naamInvoer(i, { id, label: 'Naam' });
-  const kortVeld = veld.tekst({ label: 'Korte naam voor op het bord (mag leeg)', waarde: v.kort || '', zet: x => api.zet(`vakken.${i}.kort`, x.trim() || undefined), max: 16, hulp: 'Op het bord is weinig ruimte. Zonder korte naam staat de gewone naam er, zonder De of Het.' });
+  const kortVeld = veld.tekst({ label: 'Korte naam voor op het bord (mag leeg)', voorbeeld: kort({ naam: v.naam }), waarde: v.kort || '', zet: x => api.zet(`vakken.${i}.kort`, x.trim() || undefined), max: 16, hulp: 'Op het bord is weinig ruimte. Zonder korte naam staat de gewone naam er, zonder De of Het.' });
   const deel = [
     h('div.b-stap', {}, knop('‹ Vorige vak', () => api.naar('bord/' + buur(-1)), 'sec'), knop('Volgende vak ›', () => api.naar('bord/' + buur(1)), 'sec')),
     blok(null, null, h('div.b-top', {}, tegel, h('div', {}, h('b', {}, `Vak ${i + 1} · ${v.groep ? groepNaam(e, v.groep) : SOORT[v.type]}`), uitleg(WAT[v.type](e, v)))),
@@ -438,8 +495,8 @@ Maker.onderdeel({
 });
 
 // ================================================================ spelregels en geld
-const REGEL = ['startGeld', 'salaris', 'maxRondes', 'finaleHuur', 'duurderPer', 'doorstart', 'steun', 'afkoop', 'potStart', 'slingerVanaf', 'gebeurtenissen', 'upgradeFactor', 'specialHuur', 'veilTijd'];
-const std = k => k === 'veilTijd' && basis()[k] == null ? 20 : basis()[k];
+const REGEL = ['startGeld', 'salaris', 'maxRondes', 'finaleHuur', 'duurderPer', 'doorstart', 'steun', 'afkoop', 'potStart', 'slingerVanaf', 'uitkoopKeer', 'gebeurtenissen', 'upgradeFactor', 'specialHuur', 'veilTijd', 'troevenUit', 'gebeurtenissenUit'];
+const std = k => k.endsWith('Uit') ? [] : k === 'veilTijd' && basis()[k] == null ? 20 : basis()[k];
 const nuW = (e, k) => e[k] == null ? std(k) : e[k];
 const anders = e => REGEL.filter(k => !gelijk(nuW(e, k), std(k)));
 const TEMPO = [
@@ -476,12 +533,44 @@ function vier(k, g, labels) {
   vak.addEventListener('change', ev => { const n = [...vak.querySelectorAll('input')].indexOf(ev.target), l = api.editie[k], m = l.map((y, j) => j < n ? Math.min(y, l[n]) : j > n ? Math.max(y, l[n]) : y); if (!gelijk(l, m)) { api.zet(k, m); maak(); fout.textContent = 'Meer moet ook meer opleveren, daarom zijn de andere getallen meegeschoven.'; } });
   return h('div', {}, vak, fout);
 }
+const tekstVan = (x, e) => typeof x === 'function' ? x(e) : x;
+const KEUS = { troeven: ['Troef', 'troeven'], gebeurtenissen: ['Gebeurtenis', 'gebeurtenissen'] };
+// een rij met naam, uitleg en een schakelaar per troef of gebeurtenis; de laatste uitzetten zet het geheel uit
+function aanUit(soort, items, uitAlles) {
+  const e = api.editie, aan = Maker.keuzeAan(soort);
+  return h('div.b-aanuit', { role: 'group', 'aria-label': hoofd(KEUS[soort][1]) }, ...items.map(x => {
+    const naam = tekstVan(x.naam, e), dood = x.id === 'cadeautjes' && !metTroef(e);
+    return veld.schakel({ ico: x.ico, label: naam, uitleg: dood ? 'Doet niet mee, want je speelt zonder troeven.' : tekstVan(x.uitleg, e), vast: dood, merk: soort + ':' + x.id, waarde: !dood && aan.includes(x.id), zet: ja => {
+      const l = Maker.KEUZES[soort].map(y => y.id).filter(id => id === x.id ? ja : aan.includes(id));
+      if (!l.filter(id => id !== 'cadeautjes' || metTroef(e)).length) return uitAlles();
+      api.doe(`${naam} ${ja ? 'aangezet' : 'uitgezet'}`, y => Maker.zetKeuze(soort, l, y));
+    } });
+  }));
+}
+// Cadeauregen geeft troeven, dus zonder troeven telt die niet mee
+const telMee = (soort, e) => soort === 'gebeurtenissen' && !e.gebeurtenissen ? 0 : Maker.keuzeAan(soort, e).filter(id => id !== 'cadeautjes' || metTroef(e)).length;
+const hoeveel = (soort, e) => { const n = telMee(soort, e), t = Maker.KEUZES[soort].length; return n === t ? `Alle ${t} doen mee` : `${n} van de ${t} ${n === 1 ? 'doet' : 'doen'} mee`; };
+function troevenDeel() {
+  const e = api.editie, aan = metTroef(e), l = Maker.KEUZES.troeven, uit = () => { api.doe('Troeven uitgezet', x => { x.troevenUit = l.map(y => y.id); }, { melding: 'Je speelt nu zonder troeven.' }); };
+  return [veld.schakel({ label: 'Spelen met troeven', merk: 'troeven', waarde: aan, uitleg: 'Een troef is een kaartje in je hand dat je één keer mag inzetten. Iedereen begint met één, en je verdient er meer onderweg.', zet: ja => ja ? api.doe('Troeven aangezet', x => { delete x.troevenUit; }) : uit() }),
+    ...(aan ? [h('h3', {}, 'Handig voor jezelf'), aanUit('troeven', l.filter(x => !x.plaag), uit), h('h3', {}, 'Om een ander te plagen'), aanUit('troeven', l.filter(x => x.plaag), uit),
+      Maker.keuzeAan('troeven', e).includes('uitkoop') ? instel('uitkoopKeer', { label: 'Wat kost de Gouden handdruk?', voor: null, achter: 'keer', toon: n => komma(n) + ' keer', uitleg: n => `Voor een plek van ${geld(100)} krijgt de eigenaar dan ${geld(Math.ceil(100 * n))}.` }) : null,
+      e.troevenUit ? knop('Zet alle troeven aan', () => api.doe('Alle troeven aangezet', x => { delete x.troevenUit; }), 'sec') : null]
+      : [uitleg(`Niemand krijgt een troef: niet bij Start, niet bij de afwas en niet met een minispel. Een kaart die een troef geeft, geeft nu ${geld(50)}.`)])].filter(Boolean);
+}
+function gebeurtenisDeel() {
+  const e = api.editie, n = telMee('gebeurtenissen', e), uit = () => { api.doe('Bijzondere rondes uitgezet', x => { x.gebeurtenissen = false; delete x.gebeurtenissenUit; }, { melding: 'Je speelt nu zonder bijzondere rondes.' }); };
+  return [veld.schakel({ label: 'Elke ronde iets bijzonders', merk: 'gebeurtenissen', waarde: e.gebeurtenissen, uitleg: 'Vanaf ronde 2 verandert er elke ronde iets, voor één ronde. Het spel kiest wat.', zet: ja => ja ? api.doe('Bijzondere rondes aangezet', x => { x.gebeurtenissen = true; }) : uit() }),
+    ...(e.gebeurtenissen ? [aanUit('gebeurtenissen', Maker.KEUZES.gebeurtenissen, uit), n && n < 4 ? let_(n === 1 ? 'Er is er maar één over. Die komt om de ronde.' : `Er zijn er maar ${n} over. Dan komt vaak hetzelfde voorbij, en soms is er een ronde zonder.`, 'let') : null,
+      e.gebeurtenissenUit ? knop('Zet ze allemaal aan', () => api.doe('Alle gebeurtenissen aangezet', x => { delete x.gebeurtenissenUit; }), 'sec') : null] : [])].filter(Boolean);
+}
 function regelPunten(e) {
   const uit = [], doel = 'regels', prijzen = KOOP.map(i => e.vakken[i].prijs), f = e.upgradeFactor || [], loopt = l => l.every((x, i) => !i || x >= l[i - 1]);
   if (e.startGeld < Math.min(...prijzen) * 2) uit.push({ ernst: 'fout', tekst: `Met ${geld(e.startGeld)} startgeld kan bijna niemand iets kopen. Verhoog het startgeld of verlaag de prijzen.`, doel });
   if (!e.maxRondes && !e.duurderPer) uit.push({ ernst: 'fout', tekst: 'Je speelt zonder vast aantal rondes en de huur wordt nooit hoger. Dan houdt het spel misschien niet op.', doel });
   if (!e.maxRondes && e.duurderPer && (e.startGeld > 3000 || e.salaris > 500 || e.duurderPer > 10)) uit.push({ ernst: 'let', tekst: 'Zo kan het spel erg lang duren. Kies een vast aantal rondes, of geef minder geld.', doel });
   if (f.some(x => x < 2) || !loopt(f)) uit.push({ ernst: 'let', tekst: `De huur met ${e.upgradeNaam || 'slinger'}s klopt niet: elke volgende moet meer opleveren, en minstens 2 keer de gewone huur.`, doel });
+  if (e.gebeurtenissen && !telMee('gebeurtenissen', e)) uit.push({ ernst: 'let', tekst: 'Van de bijzondere rondes is alleen Cadeauregen over, en die doet zonder troeven niet mee. Er gebeurt dus niets bijzonders.', doel });
   if (!loopt(e.specialHuur || [])) uit.push({ ernst: 'let', tekst: 'De huur van voertuigen loopt niet op.', doel });
   return uit;
 }
@@ -503,14 +592,14 @@ function tekenRegels(el) {
   const alles = h('div.b-h');
   volg(() => { const n = anders(api.editie).length; if (alles.dataset.n === String(n)) return; alles.dataset.n = n;
     vul(alles, n ? let_(`Je hebt ${n} ${n === 1 ? 'regel' : 'regels'} veranderd.`, 'goed') : let_('Alles staat op de standaard. Daarmee speelt het spel goed; je hoeft hier niets te doen.', 'goed'),
-      n ? knop('Alle regels terug naar standaard', () => api.doe('Alle regels teruggezet', x => { REGEL.filter(k => k in x).forEach(k => { x[k] = kopie(std(k)); }); }, { melding: true }), 'sec') : null); });
+      n ? knop('Alle regels terug naar standaard', () => api.doe('Alle regels teruggezet', x => { REGEL.filter(k => k in x).forEach(k => { if (k.endsWith('Uit')) delete x[k]; else x[k] = kopie(std(k)); }); }, { melding: true }), 'sec') : null); });
   el.append(alles,
     blok('Hoe lang wil je spelen?', 'Kies een speelwijze. Je kunt daarna alles nog los aanpassen.', h('div.b-kies3', {}, ...tempo)),
     blok('Wanneer is het spel klaar?', null, h('div.b-kies3', {}, ...eind), ...lengte),
     h('h2', {}, 'Alles los instellen'),
     sectie('geld', 'Geld van de spelers', x => `Begin met ${geld(x.startGeld)}, langs Start ${geld(x.salaris)}`,
       instel('startGeld', { label: 'Startgeld', uitleg: n => `Hiermee begint iedereen. Genoeg voor ongeveer ${Math.max(0, Math.floor(n / gem))} plekken.` }),
-      instel('salaris', { label: 'Langs Start', uitleg: n => n ? 'Dit krijg je elke keer dat je langs Start komt.' : 'Je krijgt geen geld bij Start, alleen een troef.' }),
+      instel('salaris', { label: 'Langs Start', uitleg: (n, x) => n ? 'Dit krijg je elke keer dat je langs Start komt.' : metTroef(x) ? 'Je krijgt geen geld bij Start, alleen een troef.' : 'Je krijgt niets bij Start.' }),
       instel('steun', { label: 'Extra voor wie achterloopt', uitleg: n => n ? 'Wie het minste waard is, krijgt dit erbij als die langs Start komt.' : 'Niemand krijgt extra hulp.' }),
       e.maxRondes ? instel('doorstart', { label: 'Opnieuw beginnen als je blut bent', uitleg: () => 'Wie niet meer kan betalen, raakt de plekken kwijt en speelt verder met dit bedrag. Zo ligt niemand eruit.' }) : null),
     sectie('pot', 'Cadeaupot en afwas', x => `Pot begint met ${geld(x.potStart)}, afwas afkopen ${geld(x.afkoop)}`,
@@ -522,8 +611,9 @@ function tekenRegels(el) {
       uitklap('Zelf de getallen kiezen', uitleg(`Hoeveel keer de gewone huur betaal je bij 1, 2, 3 en 4 ${up}s?`), vier('upgradeFactor', GR.factor, ['Bij 1', 'Bij 2', 'Bij 3', 'Bij 4'])),
       h('p', {}, h('button.b-link', { type: 'button', onclick: () => api.naar('bord/prijzen') }, `Wat een ${up} kost, stel je in bij Het bord`))),
     sectie('voertuig', 'Huur van voertuigen', x => x.specialHuur.map(geld).join(', '), uitleg('Zoveel betaal je aan iemand met 1, 2, 3 of 4 voertuigen.'), vier('specialHuur', GR.voertuig, ['Bij 1', 'Bij 2', 'Bij 3', 'Bij 4'])),
-    sectie('extra', 'Verrassingen en veiling', x => x.gebeurtenissen ? 'Elke ronde iets bijzonders' : 'Zonder bijzondere rondes',
-      veld.schakel({ label: 'Elke ronde iets bijzonders', pad: 'gebeurtenissen', uitleg: 'Vanaf ronde 2 gebeurt er elke ronde iets, zoals dubbele huur of een rommelmarkt met halve prijzen.' }),
+    sectie('troeven', 'Troeven', x => metTroef(x) ? hoeveel('troeven', x) : 'Zonder troeven', ...troevenDeel()),
+    sectie('extra', 'Bijzondere rondes', x => x.gebeurtenissen ? hoeveel('gebeurtenissen', x) : 'Zonder bijzondere rondes', ...gebeurtenisDeel()),
+    sectie('veiling', 'Veiling en minispellen', x => `${x.veilTijd} tellen bedenktijd bij een veiling`,
       'veilTijd' in e ? instel('veilTijd', { label: 'Bedenktijd bij een veiling', voor: null, achter: 'tellen', toon: n => n + ' tellen', uitleg: n => `Koopt iemand een plek niet, dan mag iedereen bieden. Biedt er ${n} tellen niemand, dan is de veiling klaar.` }) : null,
       h('p', {}, h('button.b-link', { type: 'button', onclick: () => api.naar('quiz') }, 'Hoe vaak een minispel komt, stel je in bij Quiz en minispellen'))));
 }
@@ -535,7 +625,7 @@ Maker.onderdeel({
   naWijziging() { bij.forEach(f => f()); },
   voorbeeld(el, a) {
     const e = a.editie, i = inKleur('C')[0], v = e.vakken[i], r = (t, w) => h('tr', {}, h('td', {}, t), h('td', {}, w)), f = e.upgradeFactor, slot = e.maxRondes ? e.finaleHuur : 1;
-    el.append(h('div.stapel', {}, blok('Zo speelt het', null, h('table.b-som', {}, r('Iedereen begint met', geld(e.startGeld)), r('Langs Start', '+' + geld(e.salaris)), r('In de cadeaupot', geld(e.potStart)), r('Het spel duurt', e.maxRondes ? e.maxRondes + ' rondes' : 'tot er één over is'))),
+    el.append(h('div.stapel', {}, blok('Zo speelt het', null, h('table.b-som', {}, r('Iedereen begint met', geld(e.startGeld)), r('Langs Start', '+' + geld(e.salaris)), r('In de cadeaupot', geld(e.potStart)), r('Het spel duurt', e.maxRondes ? e.maxRondes + ' rondes' : 'tot er één over is'), ...[['Troeven', 'troeven'], ['Bijzondere rondes', 'gebeurtenissen']].map(([naam, s]) => { const n = telMee(s, e); return r(naam, !n ? 'geen' : n === 1 ? '1 soort' : n + ' soorten'); }))),
       blok('Voorbeeld: ' + v.naam, `Kopen kost ${geld(v.prijs)}. Wat betaalt een ander?`, h('table.b-som', {}, r('Gewoon', geld(v.huur)), r('Hele kleur', geld(v.huur * 2)), r('Met 1 ' + (e.upgradeNaam || 'slinger'), geld(Math.round(v.huur * f[0]))), r(`Met 4 ${e.upgradeNaam || 'slinger'}s`, geld(Math.round(v.huur * f[3]))), slot > 1 ? r('En dat in de laatste ronde', geld(Math.round(v.huur * f[3]) * slot)) : null))));
   }
 });

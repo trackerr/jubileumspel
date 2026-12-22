@@ -8,9 +8,11 @@
 <link rel="icon" href="img/icoon-192.png">
 <link rel="apple-touch-icon" href="img/icoon-192.png">
 <title>Het Jubileumspel</title>
-<link rel="stylesheet" href="style.css?v=23">
-<link rel="stylesheet" href="minispel.css?v=23">
-<link rel="stylesheet" href="fx.css?v=23">
+<!-- de tafelkleur van een eigen editie meteen goed, nog voor de rest geladen is (game.js zet hem daarna definitief) -->
+<script>try{document.documentElement.dataset.tafel=(/"tafel":"(nachtblauw|bosgroen|pruim)"/.exec(localStorage.jubEditie||'')||[0,'turkoois'])[1]}catch(e){}</script>
+<link rel="stylesheet" href="style.css?v=24">
+<link rel="stylesheet" href="minispel.css?v=24">
+<link rel="stylesheet" href="fx.css?v=24">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 </head>
 <body data-scherm="home">
@@ -51,6 +53,7 @@
     <button id="bNieuw">Nieuw spel maken</button>
     <div class="hint midden">Jij wordt spelleider en nodigt de anderen uit.</div>
   </div>
+  <div class="kaartje groet hidden" data-groet></div>
   <div class="rij" id="kHulp"><button class="sec" data-regels>Spelregels</button><button class="sec" data-geluid aria-pressed="true">Geluid aan</button></div>
   <div class="rij" id="kLinks"><a class="knop" href="maker.html">Eigen versie maken</a><a class="knop" href="insturen.html">Verhaal insturen</a></div>
   <div class="kaartje hidden" id="kAntw">
@@ -90,6 +93,7 @@
     <button id="bStart" data-act="start">Start het spel</button>
     <div class="hint midden" id="lWacht" role="status"></div>
   </div>
+  <div class="kaartje groet hidden" data-groet></div>
   <div class="kaartje">
     <h2>Zo werkt het</h2>
     <ol class="zowerkt"><li><img src="img/vak/dobbel.webp" alt=""><b>Gooi</b>je pion loopt vanzelf</li><li><img src="img/vak/huis.webp" alt=""><b>Koop</b>de plek waar je staat</li><li><img src="img/vak/geld.webp" alt=""><b>Vang huur</b>van wie erop komt</li><li><img src="img/vak/trofee.webp" alt=""><b>Win</b>met het meeste geld en bezit</li></ol>
@@ -224,11 +228,11 @@ function laadFout() {
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
-<script src="config.js?v=23" onerror="laadFout()"></script>
-<script src="regels.js?v=23" onerror="laadFout()"></script>
+<script src="config.js?v=24" onerror="laadFout()"></script>
+<script src="regels.js?v=24" onerror="laadFout()"></script>
 <!-- het minispel en het 3D-bord zijn extra: zonder deze bestanden speelt het spel gewoon door -->
-<script src="minispel.js?v=23"></script>
-<script src="game.js?v=23" onerror="laadFout()"></script>
-<script type="module" src="bord3d.js?v=23"></script>
+<script src="minispel.js?v=24"></script>
+<script src="game.js?v=24" onerror="laadFout()"></script>
+<script type="module" src="bord3d.js?v=24"></script>
 </body>
 </html>

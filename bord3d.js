@@ -25,6 +25,13 @@ const K = { creme: '#fff3de', wit: '#fffaf0', inkt: '#2a2547', navy: '#37315a', 
   lila: '#a685e2', roze: '#f98fa9', rood: '#d8344a', goud: '#ffc62e', licht: '#ffe59a', glas: '#c4ecf8', grijs: '#bccbd3', hout: '#d08f50', donkerhout: '#96603a', groen: '#4fa35f', donkergroen: '#3a8450', steen: '#ecdcbc', deeg: '#fbdca6',
   kaart: '#fffaf0', kaartrand: '#f1e3c4', gras: '#a9d68a', gras2: '#a0cf80', pad: '#f3dfb4', pad2: '#e4c98f', dansA: '#fffaf0', dansB: '#fbd9a0', lint: '#e0205c', lint2: '#a50f3f',
   kleed: '#19a3a1', kleed2: '#0d8b8c', schaduw: '#0a4a50', letop: '#ffcf33', gloed: '#ffe27a' };
+// De tafel onder het bord, per keuze in de maker (dezelfde namen als html[data-tafel] in style.css); achter = de achtergrond waar het kleed in overloopt.
+const TAFELS = {
+  turkoois: { petrol: '#0d6e74', kleed: '#19a3a1', kleed2: '#0d8b8c', schaduw: '#0a4a50', achter: '#0d7f86' },
+  nachtblauw: { petrol: '#243f7c', kleed: '#4a6fc4', kleed2: '#385aa8', schaduw: '#142449', achter: '#30529d' },
+  bosgroen: { petrol: '#275f41', kleed: '#3f9466', kleed2: '#317c53', schaduw: '#13351f', achter: '#2f774f' },
+  pruim: { petrol: '#693168', kleed: '#a55fa2', kleed2: '#8d4a8b', schaduw: '#3c193b', achter: '#83427f' }
+};
 const TINT = { start: '#ffe07a', afwas: '#c3eafa', pot: '#e0d0f8', naarafwas: '#ffc9c0', belasting: '#ffc9c0', special: '#cdebe6', herinnering: '#ffe0da', verrassing: '#d6f0fb' };
 const FEEST = [K.zalm, K.letop, K.salie, K.blauw, K.lila, '#f76c90'];
 // ---------------------------------------------------------------- maten van het bord (1 = ongeveer een pionnetje en een half)
@@ -494,8 +501,9 @@ function gooi(vloer, s, PLEIN) {
 
 // ================================================================ het bord zelf
 async function maakBord(container, opties) {
-  const C = opties.config, KLEUREN = opties.kleuren || ['#c0182f', '#1a8560', '#d9730a', '#2a5bd8', '#8c2593', '#3a2d3b'], rustig = !!opties.rustig;
-  const beeld = opties.beeld || (() => null), geluid = s => { try { opties.opGeluid && opties.opGeluid(s); } catch (e) {} }, achter = /^#[0-9a-f]{6}$/i.test(opties.achtergrond || '') ? opties.achtergrond : '#0d7f86';
+  const C = opties.config, tafel = TAFELS[C.uiterlijk && C.uiterlijk.tafel] || TAFELS.turkoois, KLEUREN = opties.kleuren || ['#c0182f', '#1a8560', '#d9730a', '#2a5bd8', '#8c2593', '#3a2d3b'], rustig = !!opties.rustig;
+  const beeld = opties.beeld || (() => null), geluid = s => { try { opties.opGeluid && opties.opGeluid(s); } catch (e) {} }, achter = /^#[0-9a-f]{6}$/i.test(opties.achtergrond || '') ? opties.achtergrond : tafel.achter;
+  Object.assign(K, tafel);      // er staat steeds maar één bord op tafel
   const vorm = MATEN[opties.vorm] ? opties.vorm : (container.clientWidth || innerWidth) > (container.clientHeight || innerHeight) ? 'liggend' : 'rechtop', B = maakVakken(C, MATEN[vorm]), N = B.N, midZ = STOEP / 2;
   const doek = document.createElement('canvas'); doek.style.cssText = 'display:block;width:100%;height:100%;touch-action:none;outline:none;-webkit-user-select:none;user-select:none;cursor:grab';
   doek.setAttribute('role', 'img'); doek.setAttribute('aria-label', 'Speelbord van ' + (C.titel || 'het Jubileumspel'));

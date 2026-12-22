@@ -4,22 +4,31 @@ const { h, pl, lijn, blok, uitklap, rij, uitleg, let_, knop, veld, lijst, tabs, 
 const api = Maker.api;
 
 Maker.css('feest', `
+.labeltje+div>.f-scherm{margin-top:.35rem}
 .f-scherm{border-radius:var(--r-l);background:radial-gradient(circle,#ffffff17 0 4px,#0000 4.5px) 0 0/40px 40px,var(--f-tafel,var(--tafel));color:#fff;text-align:center;padding:1.6rem 1rem 1.3rem;display:grid;justify-items:center;gap:.5rem}
 .f-scherm b{font-size:1.9rem;line-height:1.05;font-weight:900;text-wrap:balance;overflow-wrap:anywhere}
 .f-scherm .f-onder{background:var(--letop);color:var(--inkt);font-weight:800;border-radius:99px;padding:.1em 1em}
 .f-scherm .f-taart{display:flex;align-items:end;justify-content:center;margin-top:.3rem}
+/* de welkomstkaart met foto en begroeting, zoals het spel hem toont */
+.f-welkom{display:flex;align-items:center;gap:.7rem;background:var(--papier);color:var(--inkt);border-radius:18px;padding:.7rem .9rem;margin-top:.5rem;text-align:left;box-shadow:var(--schaduw-1);width:min(100%,420px)}
+.f-welkom img{width:80px;height:80px;border-radius:50%;object-fit:cover;flex:none;border:3px solid var(--wit);box-shadow:0 0 0 3px var(--letop)}
+.f-welkom p{margin:0;flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.98rem;font-weight:600;line-height:1.35}
+.f-welkom.f-alleen{width:auto;padding:.7rem}.f-welkom.f-alleen img{width:112px;height:112px}
+.f-tafel{border-radius:var(--r-l);padding:clamp(.45rem,1.6vw,.9rem);margin-top:.35rem;background:radial-gradient(circle,#ffffff17 0 4px,#0000 4.5px) 0 0/40px 40px,var(--f-tafel,var(--tafel));transition:background-color .2s}
 .f-scherm .pl{width:46px;height:46px}.f-scherm .f-taart .pl:nth-child(2){width:86px;height:86px}
 .f-bericht{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--goed-licht);border-radius:4px 18px 18px 18px;padding:.8rem 1rem;font-size:.95rem}
 .f-stapel{display:grid;gap:1rem}
 .optie:has(.f-stalen){flex-wrap:wrap}.optie:has(.f-stalen) .optie-t{flex:1 1 calc(100% - 3rem);order:1}.f-stalen{order:2;display:flex;gap:4px;margin-left:calc(22px + .7rem)}.f-stalen i{width:32px;height:28px;border-radius:7px}
 .f-vlak{width:44px;height:34px;border-radius:8px;flex:none}
+.opties.f-tafels{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media (min-width:700px){.opties.f-tafels{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .f-snel{display:flex;flex-wrap:wrap;gap:.5rem}.f-snel button{min-width:48px;font-size:1.1rem}
 .f-knoppen{display:grid;gap:.6rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))}
 .f-qr{background:#fff;border-radius:var(--r-m);padding:0;width:min(100%,440px);margin:auto}.f-qr svg{display:block;width:100%;height:auto}
 .f-echt{width:100%;height:min(74dvh,780px);border:0;border-radius:var(--r-m);background:var(--tafel);display:block}
 .f-rondkijk{width:min(96vw,440px)!important}
 .f-kaartjes{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}.f-kaartjes>div{width:100%;max-width:280px;margin:auto}
-.f-bord{max-width:560px;margin:auto;width:100%}
+.f-bord{max-width:640px;margin:auto;width:100%}
 .f-adres{font-size:.82rem!important;color:var(--inkt-zacht)}
 `);
 
@@ -30,13 +39,16 @@ function uitnodiging(e) {
   return [f.begroeting.trim() || `Er is feest${f.jubilaris.trim() ? ' voor ' + f.jubilaris.trim() : ''}!`,
     `${d ? 'Op ' + d : 'Op het feest'} spelen we ${e.titel || 'een feestspel'}: een bordspel vol herinneringen. Neem je telefoon mee, die heb je nodig om mee te doen.`].join('\n\n');
 }
+// kleur van de tafel (de achtergrond van het spel); dezelfde kleuren staan in het spel zelf
+const TAFELS = { turkoois: ['Turkoois', '#0b767d'], nachtblauw: ['Nachtblauw', '#2b4a8f'], bosgroen: ['Bosgroen', '#2c6e49'], pruim: ['Pruim', '#7a3b78'] };
+const tafelKleur = Maker.tafelKleur = e => '--f-tafel:' + (TAFELS[e.uiterlijk.tafel] || TAFELS.turkoois)[1];
 const auto = e => ({ titel: e.titel === Maker.titelVoor(e.feest), onder: e.ondertitel === Maker.ondertitelVoor(e.feest) });
 
 // ================================================================ Het feest
 Maker.onderdeel({
   id: 'feest', titel: 'Het feest', ico: '🎂', groep: 'Jouw feest', kort: 'Voor wie het is, de titel, de datum en een foto',
   status(e) {
-    const f = e.feest, n = [f.jubilaris.trim(), e.titel.trim() && e.titel !== Maker.BASIS.titel, f.datum, f.foto, f.begroeting.trim()], w = [.45, .25, .1, .1, .1];
+    const f = e.feest, n = [f.jubilaris.trim(), e.titel.trim() && ![Maker.BASIS.titel, Maker.api.basis.titel].includes(e.titel), f.datum, f.foto, f.begroeting.trim()], w = [.45, .25, .1, .1, .1];
     const deel = n.reduce((s, x, i) => s + (x ? w[i] : 0), 0), mist = ['naam', 'titel', 'datum', 'foto', 'begroeting'].filter((x, i) => !n[i]);
     return { deel, klaar: deel > .99, tekst: !mist.length ? 'Alles ingevuld' : f.jubilaris.trim() ? 'Kan nog: ' + mist.join(', ') : 'Vul in voor wie het is' };
   },
@@ -59,35 +71,45 @@ Maker.onderdeel({
     const jaar = { waarde: f.jaren ? String(f.jaren).replace('.', ',') : '' };
     el.append(
       blok('Voor wie?', null,
-        veld.tekst({ label: 'Naam van de jubilaris', max: Maker.MAX.jubilaris, voorbeeld: 'Bijv. Ria, of Ria en Jan', waarde: f.jubilaris, zet: v => mee('jubilaris', v) }),
+        veld.tekst({ label: `Naam van ${g.wie}`, max: Maker.MAX.jubilaris, voorbeeld: 'Bijv. Ria, of Ria en Jan', waarde: f.jubilaris, zet: v => mee('jubilaris', v) }),
         rij(veld.keuze({ label: 'Gelegenheid', vorm: 'menu', waarde: f.gelegenheid, opties: Object.entries(GELEGENHEDEN).map(([waarde, x]) => ({ waarde, titel: x.naam })), zet: wisselGelegenheid }),
-          g.jaren ? veld.tekst({ label: g.jaren, max: 5, voorbeeld: 'Bijv. 25', waarde: jaar.waarde, zet: v => { const n = +v.replace(',', '.'); if (!v.trim()) mee('jaren', 0); else if (n > 0 && n <= 150) mee('jaren', n); }, controle: v => v.trim() && !(+v.replace(',', '.') > 0 && +v.replace(',', '.') <= 150) ? 'Vul een getal in, bijvoorbeeld 25.' : '' }) : null)),
+          g.jaren ? veld.tekst({ label: g.jaren, max: 5, voorbeeld: 'Bijv. ' + String(g.vb).replace('.', ','), waarde: jaar.waarde, zet: v => { const n = +v.replace(',', '.'); if (!v.trim()) mee('jaren', 0); else if (n > 0 && n <= 150) mee('jaren', n); }, controle: v => v.trim() && !(+v.replace(',', '.') > 0 && +v.replace(',', '.') <= 150) ? `Vul een getal in, bijvoorbeeld ${String(g.vb).replace('.', ',')}.` : '' }) : null)),
       blok('De titel', 'Die staat groot op het beginscherm en midden op het bord.',
         veld.tekst({ label: 'Titel van het spel', pad: 'titel', max: Maker.MAX.titel, teller: true, voorbeeld: 'Bijv. Het Grote Ria-spel', controle: v => v.trim() ? '' : 'Geef je spel een titel, anders blijft die plek leeg.' }),
-        veld.tekst({ label: 'Regel eronder', pad: 'ondertitel', max: Maker.MAX.ondertitel, teller: true, voorbeeld: 'Bijv. 25 jaar bij de zaak!' })),
-      blok('Uitnodiging', 'Dit komt in het bericht waarmee je gasten uitnodigt. Dat bericht maak je bij Voorbeeld en delen.',
-        veld.tekst({ label: 'Datum van het feest', pad: 'feest.datum', soort: 'date' }),
-        veld.tekst({ label: 'Begroeting', pad: 'feest.begroeting', max: Maker.MAX.begroeting, regels: 3, voorbeeld: `Bijv. Lieve allemaal, ${Maker.naam()} wordt in het zonnetje gezet. Vier je mee?` })),
-      blok('Foto', null,
-        veld.foto({ label: `Foto van ${Maker.naam()}`, pad: 'feest.foto', hulp: 'Je ziet hem op je overzicht. Zet hem op een kaart, dan zien de spelers hem ook.', na: () => api.teken() }),
-        f.foto ? knop('Maak er een kaart van', () => { api.doe('Kaart met foto gemaakt', x => { x.kaarten.herinnering.unshift({ tekst: `Proost op ${Maker.naam()}! Iedereen trakteert je.`, ico: '🎂', anim: 'groei', foto: x.feest.foto, iedereen: 25 }); }); api.melding('De kaart ligt bij Herinnering.', { knop: 'Bekijk', doe: () => api.naar('kaarten') }); }) : null),
+        veld.tekst({ label: 'Regel eronder', pad: 'ondertitel', max: Maker.MAX.ondertitel, teller: true, voorbeeld: 'Bijv. ' + g.onder(g.vb) })),
+      blok('Welkom', 'Je gasten zien je foto en begroeting terwijl ze wachten tot iedereen meedoet. Op jouw eigen toestel staan ze ook op het beginscherm.',
+        veld.foto({ label: `Foto van ${Maker.naam()}`, pad: 'feest.foto', hulp: 'Een foto met het gezicht in het midden werkt het mooist: het spel maakt hem rond.', na: () => api.teken() }),
+        veld.tekst({ label: 'Begroeting', pad: 'feest.begroeting', max: Maker.MAX.begroeting, teller: true, regels: 3, voorbeeld: `Bijv. Lieve allemaal, ${Maker.naam()} ${Maker.meer() ? 'worden' : 'wordt'} in het zonnetje gezet. Vier je mee?`, hulp: 'Komt ook bovenaan je uitnodiging te staan.' }),
+        h('div.f-alleen-smal', h('div.labeltje', 'Zo komt het in beeld'), h('div#f-begin', beginscherm(e))),
+        f.foto ? knop('Maak van de foto ook een kaart', () => { api.doe('Kaart met foto gemaakt', x => { x.kaarten.herinnering.unshift({ tekst: `Proost op ${Maker.naam()}! Iedereen trakteert je.`, ico: '🎂', anim: 'groei', foto: x.feest.foto, iedereen: 25 }); }); api.melding('De kaart ligt bij Herinnering.', { knop: 'Bekijk', doe: () => api.naar('kaarten') }); }) : null),
+      blok('Wanneer?', 'De datum komt in het bericht waarmee je gasten uitnodigt. Dat bericht maak je bij Voorbeeld en delen.',
+        veld.tekst({ label: 'Datum van het feest', pad: 'feest.datum', soort: 'date' })),
       blok('Geld en versiering', 'Speel met euro\'s, of verzin iets eigens.',
         veld.tekst({ label: 'Teken voor het geld', pad: 'munt', max: Maker.MAX.munt, voorbeeld: '€', hulp: 'Hoogstens 3 tekens. Het staat voor elk bedrag.', controle: v => v.trim() ? '' : 'Zonder teken staan er alleen kale getallen.' }),
         h('div.f-snel', { role: 'group', 'aria-label': 'Snel kiezen' }, ['€', 'ƒ', '★', '♥'].map(m => knop(m, () => api.doe('Geldteken gewijzigd', x => { x.munt = m; }), 'sec', { 'aria-label': { '€': 'Euro', 'ƒ': 'Gulden', '★': 'Ster', '♥': 'Hart' }[m], 'data-pad': 'munt:' + m }))),
         veld.tekst({ label: 'Waarmee versier je een plek?', pad: 'upgradeNaam', max: Maker.MAX.upgradeNaam, voorbeeld: 'slinger', hulp: 'Eén woord, enkelvoud. Meer versiering is meer huur.', controle: v => { const w = v.trim(); return !w ? 'Vul een woord in, bijvoorbeeld slinger.' : /s$/i.test(w) ? `Het spel zet er zelf een s achter: "2 ${w}s". Kies een woord waarbij dat klopt.` : ''; } }),
         h('p.uitleg#f-meervoud', meervoud(e))));
   },
-  naWijziging(el, a, sub, pad) { if (pad === 'upgradeNaam' || pad === 'munt') { const p = el.querySelector('#f-meervoud'); if (p) p.textContent = meervoud(a.editie); } },
-  voorbeeld(el, a) { const e = a.editie; el.append(h('div.f-stapel', beginscherm(e), h('h3', 'Je uitnodiging'), h('div.f-bericht', uitnodiging(e)))); }
+  naWijziging(el, a, sub, pad) { const b = el.querySelector('#f-begin'); if (b) b.replaceChildren(beginscherm(a.editie)); if (pad === 'upgradeNaam' || pad === 'munt') { const p = el.querySelector('#f-meervoud'); if (p) p.textContent = meervoud(a.editie); } },
+  voorbeeld(el, a) { const e = a.editie; el.append(h('div.f-stapel', h('h3', 'Het beginscherm'), beginscherm(e), h('h3', 'Je uitnodiging'), h('div.f-bericht', uitnodiging(e)))); }
 });
 const meervoud = e => { const w = (e.upgradeNaam || '').trim() || 'slinger'; return `In het spel: "Je hangt 1 ${w} op voor ${e.munt}50" en "met 2 ${w}s krijg je meer huur".`; };
-function beginscherm(e) { return h('div.f-scherm', h('b', e.titel || 'Zonder titel'), e.ondertitel ? h('span.f-onder', e.ondertitel) : null, h('div.f-taart', pl('🎁'), pl('🎂'), pl('🎈'))); }
+// zo staat het in het spel: de welkomstkaart komt alleen als er een foto of een begroeting is
+function welkom(e) {
+  const t = e.feest.begroeting.trim(), f = e.feest.foto; if (!t && !f) return null;
+  return h('div.f-welkom' + (t ? '' : '.f-alleen'), f ? h('img', { src: f, alt: 'Foto van ' + Maker.naam() }) : null, t ? h('p', t) : null);
+}
+function beginscherm(e) { return h('div.f-scherm', { style: tafelKleur(e) }, h('b', e.titel || 'Zonder titel'), e.ondertitel ? h('span.f-onder', e.ondertitel) : null, h('div.f-taart', pl('🎁'), pl('🎂'), pl('🎈')), welkom(e)); }
+const opTafel = (e, o) => h('div.f-tafel', { style: tafelKleur(e) }, Maker.tekenBord(e, o || {}));
 function wisselGelegenheid(nieuw) {
   const e = api.editie, oud = Maker.standaard(e.feest.gelegenheid), nw = Maker.standaard(nieuw), a = auto(e); let n = 0;
   api.doe('Gelegenheid gewijzigd', x => {
     x.feest.gelegenheid = nieuw; if (a.titel) x.titel = Maker.titelVoor(x.feest); if (a.onder) x.ondertitel = Maker.ondertitelVoor(x.feest);
     // alleen plekken die nog niet zelf zijn aangepast, krijgen de namen die bij de nieuwe gelegenheid horen
     x.vakken.forEach((v, i) => { const s = oud.vakken[i], t = nw.vakken[i]; if (v.naam === s.naam && v.ico === s.ico && (v.kort || '') === (s.kort || '') && (t.naam !== s.naam || t.ico !== s.ico)) { v.naam = t.naam; v.ico = t.ico; if (t.kort) v.kort = t.kort; else delete v.kort; n++; } });
+    // zo ook de standaardkaarten en de standaardvragen
+    Object.keys(x.kaarten).forEach(st => x.kaarten[st].forEach(k => { const i = oud.kaarten[st].findIndex(o => o.tekst === k.tekst); if (i >= 0) k.tekst = nw.kaarten[st][i].tekst; }));
+    x.quiz.forEach(q => { const i = oud.quiz.findIndex(o => o.vraag === q.vraag); if (i >= 0) q.vraag = nw.quiz[i].vraag; });
   });
   if (n) api.melding(`${n} plekken op het bord hebben nu een naam die past bij ${GELEGENHEDEN[nieuw].naam.toLowerCase()}.`, { knop: 'Ongedaan maken', doe: api.ongedaan });
 }
@@ -101,20 +123,18 @@ const PALETTEN = {
   nazomer: ['Nazomer', 'Rustiger, met oudroze en oker.', ['#cdd8d8', '#67c878', '#eed466', '#ff9939', '#bf8784', '#b2a8f6']],
   strand: ['Strand', 'Zee, zand en avondlucht.', ['#d5f3ff', '#4fc8b4', '#fbe58a', '#f59a6c', '#6aa2f2', '#f0b4e4']]
 };
-// tafelkleuren: worden bewaard, maar het spel leest ze nog niet; daarom pas zichtbaar als Maker.KAN.tafel aan staat
-const TAFELS = { turkoois: ['Turkoois', '#0b767d'], nachtblauw: ['Nachtblauw', '#2b4a8f'], bosgroen: ['Bosgroen', '#2c6e49'], pruim: ['Pruim', '#7a3b78'] };
 Maker.onderdeel({
-  id: 'uiterlijk', titel: 'Uiterlijk', ico: '🎨', groep: 'Jouw feest', kort: 'De zes kleuren van de straten op het bord',
-  status(e) { const p = PALETTEN[e.uiterlijk.palet]; return { deel: e.uiterlijk.palet !== 'tuinfeest' || e.uiterlijk.tafel !== 'turkoois' ? 1 : 0, tekst: 'Kleuren: ' + (p || PALETTEN.tuinfeest)[0] }; },
+  id: 'uiterlijk', titel: 'Uiterlijk', ico: '🎨', groep: 'Jouw feest', kort: 'De kleuren van het bord en van de tafel eronder',
+  status(e) { const p = PALETTEN[e.uiterlijk.palet]; return { deel: e.uiterlijk.palet !== 'tuinfeest' || e.uiterlijk.tafel !== 'turkoois' ? 1 : 0, tekst: `${(p || PALETTEN.tuinfeest)[0]}, tafel ${(TAFELS[e.uiterlijk.tafel] || TAFELS.turkoois)[0].toLowerCase()}` }; },
   teken(el, a) {
-    el.append(blok('Kleuren van het bord', 'Plekken met dezelfde kleur horen bij elkaar. Alle sets zijn goed leesbaar, ook voor wie kleuren slecht ziet.',
+    el.append(blok('Kleur van de tafel', 'De achtergrond van het hele spel, ook onder het bord.', h('div', veld.keuze({ label: '', naam: 'Kleur van de tafel', klas: 'f-tafels', vorm: 'blokjes', waarde: a.editie.uiterlijk.tafel, opties: Object.entries(TAFELS).map(([waarde, [titel, c]]) => ({ waarde, titel, el: h('span.f-vlak', { style: { background: c } }) })), zet: id => a.doe('Tafelkleur gewijzigd', e => { e.uiterlijk.tafel = id; }) })),
+        Maker.tekenBord ? h('div.f-alleen-smal', h('div.labeltje', 'Zo wordt het'), opTafel(a.editie)) : null),
+      blok('Kleuren van het bord', 'Plekken met dezelfde kleur horen bij elkaar. Alle sets zijn goed leesbaar, ook voor wie kleuren slecht ziet.',
       veld.keuze({ label: '', vorm: 'lijst', waarde: a.editie.uiterlijk.palet, opties: Object.entries(PALETTEN).map(([waarde, [titel, uitleg_, k]]) => ({ waarde, titel, uitleg: uitleg_, el: h('span.f-stalen', k.map(c => h('i', { style: { background: c } }))) })),
         zet: id => a.doe('Kleuren gewijzigd', e => { e.uiterlijk.palet = id; Object.keys(e.groepen).forEach((g, i) => { e.groepen[g].kleur = PALETTEN[id][2][i]; }); }) })),
-    Maker.KAN.tafel ? blok('Kleur van de tafel', 'De achtergrond van het hele spel.', veld.keuze({ label: '', vorm: 'blokjes', waarde: a.editie.uiterlijk.tafel, opties: Object.entries(TAFELS).map(([waarde, [titel, c]]) => ({ waarde, titel, el: h('span.f-vlak', { style: { background: c } }) })), zet: id => a.doe('Tafelkleur gewijzigd', e => { e.uiterlijk.tafel = id; }) })) : '',
     uitleg('De plaatjes en namen van de plekken kies je bij Het bord. Een plaatje op een kaart kies je bij Kaarten.'));
-    if (Maker.tekenBord) { const b = h('section.blok.f-alleen-smal', h('h2', 'Zo wordt het bord'), Maker.tekenBord(a.editie, {})); el.append(b); }
   },
-  voorbeeld(el, a) { if (Maker.tekenBord) el.append(Maker.tekenBord(a.editie, {})); else el.append(h('div.f-snel', a.editie.vakken.filter(v => v.type === 'straat').map(v => Maker.tegel(v)))); }
+  voorbeeld(el, a) { if (Maker.tekenBord) el.append(h('div.f-stapel', opTafel(a.editie), beginscherm(a.editie))); else el.append(h('div.f-snel', a.editie.vakken.filter(v => v.type === 'straat').map(v => Maker.tegel(v)))); }
 });
 Maker.css('feest-breed', '@media (min-width:1000px){.f-alleen-smal{display:none}}');
 
@@ -160,7 +180,7 @@ async function leesLink(t) {
 async function neemOver(r) {
   if (!r || r.fout) { venster({ titel: 'Openen lukt niet', inhoud: let_(h('ul', ((r && r.fout) || ['Dit is geen spel uit de maker.']).map(f => h('li', f))), 'fout') }); return false; }
   const e = r.editie, heb = Maker.werk.gestart;
-  if (heb && gelijk(e, Maker.speelversie())) { api.naar('overzicht'); api.melding('Dit spel staat al op dit toestel.'); return true; }
+  if (heb && gelijk(e, Maker.controleer(Maker.kloon(Maker.speelversie()), false).editie)) { api.naar('overzicht'); api.melding('Dit spel staat al op dit toestel.'); return true; }
   const n = e.kaarten.herinnering.length + e.kaarten.verrassing.length;
   if (heb && !await api.vraag({ titel: `"${e.titel}" openen?`, tekst: `Dit spel heeft ${n} kaarten en ${e.quiz.length} quizvragen. Het komt in de plaats van "${api.editie.titel}" op dit toestel.`, ja: 'Openen', nee: 'Niet openen' })) return false;
   if (heb) bewaarVorige();
@@ -200,7 +220,7 @@ Maker.onderdeel({
     if (SUB[sub]) return ({ uitnodigen, toestel, openen, opnieuw })[sub](el, a);
     const s = Maker.stand(), beeld = h('div');
     const toonKijk = () => {
-      const e = a.editie, deel = { bord: () => Maker.tekenBord ? h('div.f-bord', Maker.tekenBord(e, { kies: i => a.naar('bord/' + i) })) : h('div.f-snel', e.vakken.map(v => Maker.tegel(v))),
+      const e = a.editie, deel = { bord: () => Maker.tekenBord ? h('div.f-bord', opTafel(e, { kies: i => a.naar('bord/' + i) })) : h('div.f-snel', e.vakken.map(v => Maker.tegel(v))),
         begin: () => beginscherm(e),
         kaarten: () => kaartjes(e),
         quiz: () => { const q = e.quiz.filter(x => x.vraag.trim()); return !q.length ? h('div.leeg', 'Er zijn nog geen quizvragen.') : Maker.tekenVraag ? Maker.tekenVraag(q[0]) : h('p', q[0].vraag); } };
@@ -213,8 +233,8 @@ Maker.onderdeel({
       h('section.blok', h('h2', s.speelbaar ? 'Klaar om te spelen' : 'Bijna klaar om te spelen'), s.punten.length ? Maker.puntenLijst(s.punten) : let_('Alles is nagekeken. We vonden geen fouten.', 'goed'),
         uitleg('Start het spel op dit toestel. Je gasten scannen dan een code op jouw scherm en krijgen jouw versie vanzelf. Zij hoeven niets te installeren.'),
         knop('Start het spel', () => { if (Maker.bewaar()) location.href = './'; }, 'hoofd')),
-      lijst({ items: [{ ico: '🎏', titel: SUB.uitnodigen, onder: 'Een bericht voor WhatsApp of e-mail', doel: 'delen/uitnodigen' }, { ico: '🎁', titel: SUB.toestel, onder: 'Met een link, een code of een bestand', doel: 'delen/toestel' },
-        { ico: '📦', titel: SUB.openen, onder: 'Van een ander toestel, of een bestand', doel: 'delen/openen' }, { ico: '🚀', titel: SUB.opnieuw, onder: 'Een nieuw spel, of je vorige terughalen', doel: 'delen/opnieuw' }] }));
+      lijst({ items: [{ ico: '🥳', titel: SUB.uitnodigen, onder: 'Een bericht voor WhatsApp of e-mail', doel: 'delen/uitnodigen' }, { ico: '🚀', titel: SUB.toestel, onder: 'Met een link, een code of een bestand', doel: 'delen/toestel' },
+        { ico: '📦', titel: SUB.openen, onder: 'Van een ander toestel, of een bestand', doel: 'delen/openen' }, { ico: '🌟', titel: SUB.opnieuw, onder: 'Een nieuw spel, of je vorige terughalen', doel: 'delen/opnieuw' }] }));
   }
 });
 function kaartjes(e) {
@@ -229,7 +249,7 @@ function rondkijken() {
 function uitnodigen(el, a) {
   const e = a.editie, t = uitnodiging(e), mist = [!e.feest.datum && 'een datum', !e.feest.begroeting.trim() && 'een eigen begroeting'].filter(Boolean);
   const vak = h('textarea', { rows: 8, 'aria-label': 'Tekst van de uitnodiging', value: t });
-  el.append(blok('Je bericht', 'Pas de tekst hier gerust nog aan.', vak, mist.length ? h('p.uitleg', `Nog mooier met ${mist.join(' en ')}. `, h('a', { href: '#feest' }, 'Vul dat in bij Het feest')) : null,
+  el.append(blok('Je bericht', 'Pas de tekst hier gerust nog aan.', vak, mist.length ? h('div', h('p.uitleg', `Nog mooier met ${mist.join(' en ')}.`), h('a.b-link', { href: '#feest' }, 'Vul dat in bij Het feest')) : null,
     h('div.f-knoppen', knop('Deel via WhatsApp', () => window.open('https://wa.me/?text=' + encodeURIComponent(vak.value), '_blank', 'noopener'), 'hoofd'), knop('Kopieer de tekst', () => a.kopieer(vak.value, 'Gekopieerd. Plak de tekst in een bericht.')))),
   uitleg('Er zit nog geen code of link in: die maakt het spel pas aan als jij het op het feest start. Je gasten scannen hem dan van jouw scherm.'));
 }

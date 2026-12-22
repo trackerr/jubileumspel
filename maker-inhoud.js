@@ -9,7 +9,13 @@ const MAX = 240, MAX_ZIN = 45, MAX_VERHAAL = MAX - MAX_ZIN, MAX_VRAAG = 160, MAX
 const net = (t, n) => String(t == null ? '' : t).replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, n || 9999);
 const sleutel = t => net(t).toLowerCase();
 const mv = (n, een, meer) => `${n} ${n === 1 ? een : meer}`;
-const naam = () => Maker.naam ? Maker.naam() : 'de jubilaris';
+const naam = () => Maker.naam();
+const gelegenheid = () => (Maker.editie.feest || {}).gelegenheid || 'anders';
+const ww = (een, meer) => Maker.meer() ? meer : een;      // "Ria neemt", "Ria en Jan nemen"
+const zonderTroef = e => !Maker.keuzeAan('troeven', e).length, TROEF_GELD = 50;      // staan alle troeven uit, dan geeft zo'n kaart in het spel dit bedrag
+// een voorbeeldverhaal dat bij het feest past
+const vbVerhaal = () => ({ huwelijk: 'Weet je nog dat de ringen in de andere jas zaten?', verjaardag: `Weet je nog dat ${naam()} de taart ${ww('liet', 'lieten')} vallen?`, anders: `Weet je nog dat ${naam()} de auto in de sloot ${ww('parkeerde', 'parkeerden')}?` }[gelegenheid()] || `Weet je nog dat ${naam()} de bedrijfsbus in de sloot ${ww('parkeerde', 'parkeerden')}?`);
+const vbVraag = () => ({ werk: `Wat ${ww('had', 'hadden')} ${naam()} op de eerste werkdag bij zich?`, pensioen: `Wat lag er jarenlang in de la van ${naam()}?`, huwelijk: 'Wat zat er in de koffer op de huwelijksreis?', verjaardag: `Wat ${ww('kreeg', 'kregen')} ${naam()} op de tiende verjaardag?` }[gelegenheid()] || `Wat ${ww('heeft', 'hebben')} ${naam()} altijd bij zich?`);
 const voegIn = (el, ...l) => el.append(...l.filter(x => x != null && x !== false));
 const alle = e => STAPELS.flatMap(s => e.kaarten[s]);
 // voor in een lopende zin: 'De Feestzaal' wordt 'de Feestzaal'
@@ -59,7 +65,7 @@ const kortDoet = (k, e) => {
   const w = waardeVan(k), g = n => Maker.geld(n);
   return { krijg: `Krijgt ${g(w)}`, betaal: `Betaalt ${g(w)}`, vaniedereen: `Krijgt ${g(w)} van iedereen`, aaniedereen: `Geeft iedereen ${g(w)}`,
     vooruit: `${mv(w, 'vak', 'vakken')} vooruit`, terug: `${mv(w, 'vak', 'vakken')} terug`, naar: `Naar ${inZin((e.vakken[w] || {}).naam || '')}`,
-    troef: 'Krijgt een troef', afwas: 'Moet afwassen', niets: 'Alleen het verhaal' }[soortVan(k)];
+    troef: zonderTroef(e) ? `Krijgt ${g(TROEF_GELD)} (je speelt zonder troeven)` : 'Krijgt een troef', afwas: 'Moet afwassen', niets: 'Alleen het verhaal' }[soortVan(k)];
 };
 const SLOT = /^(?:([\s\S]*[.!?…"'”’)])\s+)?((?:Je krijgt|Je betaalt|Iedereen geeft je|Je geeft iedereen|Ontvang|Betaal|Betaal iedereen) \d+\.|Ga \d+ vak(?:ken)? (?:vooruit|terug)\.|Je krijgt een troef\.|Ga direct naar (?:(?!Ga direct naar).){1,40}\.)$/;
 // een kaarttekst uit elkaar halen: het verhaal, en (als die er staat) de zin over wat er gebeurt
@@ -144,7 +150,7 @@ function anderGevolg(k, e) {
 
 // ================================================================ nakijken
 const stdTeksten = new WeakMap();      // per gelegenheid zijn er iets andere standaardteksten
-const std = () => { const b = Maker.api.basis; if (!stdTeksten.has(b)) stdTeksten.set(b, { kaart: new Set([...alle(b), ...alle(Maker.BASIS)].map(x => sleutel(x.tekst))), vraag: new Set((b.quiz || []).map(x => sleutel(x.vraag))) }); return stdTeksten.get(b); };
+const std = () => { const b = Maker.api.basis; if (!stdTeksten.has(b)) stdTeksten.set(b, { kaart: new Set([...alle(b), ...alle(Maker.BASIS)].map(x => sleutel(x.tekst))), vraag: new Set([...(b.quiz || []), ...(Maker.BASIS.quiz || [])].map(x => sleutel(x.vraag))) }); return stdTeksten.get(b); };
 const isStandaard = k => std().kaart.has(sleutel(k.tekst)), isStdVraag = q => std().vraag.has(sleutel(q.vraag));
 const eigenKaart = k => !!net(k.tekst) && !isStandaard(k);
 const dubbelen = (lijst, f) => { const m = {}; lijst.forEach(x => { const t = sleutel(f(x)); if (t) m[t] = (m[t] || 0) + 1; }); return m; };
@@ -182,7 +188,7 @@ Maker.css('inhoud', `
 @keyframes i-tril{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(5deg)}}
 @keyframes i-groei{from{transform:scale(.86)}to{transform:scale(1.1)}}
 .i-vraag{container-type:inline-size;width:100%;max-width:340px;margin-inline:auto}
-.i-vraag>div{background:var(--tafel);border-radius:22px;padding:3.5cqw;display:grid;gap:3.5cqw}
+.i-vraag>div{background:var(--f-tafel,var(--tafel));border-radius:22px;padding:3.5cqw;display:grid;gap:3.5cqw}
 .i-vraag p{margin:0;background:var(--papier);color:var(--inkt);border-radius:7cqw;padding:6cqw 5cqw;min-height:44cqw;display:grid;place-items:center;text-align:center;font-weight:900;font-size:7.4cqw;line-height:1.2;overflow-wrap:anywhere}
 .i-vraag p.s{font-size:5.6cqw}
 .i-vraag ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:3cqw}
@@ -222,16 +228,18 @@ Maker.css('inhoud', `
 .i-stuk .i-knoppen{gap:.4rem .5rem}
 .i-stuk .k-stil{padding-inline:.5rem}
 .i-groot>.k-hoofd{flex-basis:100%}
-.i-spel{display:grid;grid-template-columns:2.4rem 1fr auto;gap:.7rem;align-items:center;min-height:56px}
-.i-spel p{margin:0;font-size:.9rem;color:var(--inkt-zacht)}
-.i-spel a{min-height:44px;display:grid;place-items:center;padding-inline:.5rem;font-weight:800;color:var(--inkt)}
+.i-spellen{display:grid}
+.i-spel{padding:.5rem 0 .1rem;border-top:1px solid var(--papier-2)}.i-spel:first-child{border-top:0;padding-top:0}
+.i-spel-k{padding-left:calc(2.2rem + .8rem);margin-top:-.3rem}
+.i-spel-k a{min-height:44px;display:inline-flex;align-items:center;font-size:.92rem;font-weight:700;color:var(--inkt);text-underline-offset:3px}
 .i-qr{width:min(100%,250px);margin:0 auto;background:#fff;border-radius:var(--r-m);padding:.6rem}
 .i-qr svg{display:block;width:100%;height:auto}
 .i-kop{margin:.4rem 0 0;font-size:1.08rem;font-weight:900}
 @media (prefers-reduced-motion:reduce){.i-kaart *{animation:none!important}}
 `);
 function tekenKaart(k, s, e) {
-  const t = net(k.tekst, MAX), beeld = k.video ? h('div.i-film', {}, 'Hier speelt het filmpje')
+  let t = net(k.tekst, MAX); if (k.troef && zonderTroef(e)) t = t.replace(/\been troef(kaart)?\b/i, Maker.geld(TROEF_GELD));      // zo laat het spel het ook zien
+  const beeld = k.video ? h('div.i-film', {}, 'Hier speelt het filmpje')
     : k.foto ? h('img.i-foto', { src: k.foto, alt: '', onerror: ev => ev.target.replaceWith(h('div.i-film', {}, 'Deze foto is niet gevonden')) })
     : h('div.i-kanim.i-a-' + (BEWEEG.includes(k.anim) || k.anim === 'tril' ? k.anim : 'stuiter'), { 'aria-hidden': 'true' }, pl(k.ico || '🎉'));
   return h('div.i-kaart', {}, h('div.i-' + s, {}, h('div.i-kstapel', {}, `${NAAM[s] || NAAM.herinnering} voor Anna`), beeld,
@@ -243,7 +251,7 @@ function tekenVraag(q) {
   if (!op.length) op.push(['Het goede antwoord', true], ['Een fout antwoord', false]);
   const n = op.findIndex(x => x[1]), plek = net(q.vraag).length % op.length; if (n >= 0) op.splice(plek, 0, op.splice(n, 1)[0]);   // het spel husselt ook
   const v = net(q.vraag);
-  return h('div.i-vraag', {}, h('div', {}, h('p' + (v.length > 80 ? '.s' : ''), {}, v || 'Hier komt je vraag'),
+  return h('div.i-vraag', { style: Maker.tafelKleur(Maker.editie) }, h('div', {}, h('p' + (v.length > 80 ? '.s' : ''), {}, v || 'Hier komt je vraag'),
     h('ul' + (op.some(x => x[0].length > 26) ? '.breed' : ''), {}, ...op.map((x, i) => h('li' + (x[1] ? '.goed' : ''), { style: '--k:' + TINT[i], title: x[1] ? 'Het goede antwoord' : null }, h('b', {}, x[1] ? '✓' : 'ABCD'[i]), h('span', {}, x[0]))))));
 }
 Maker.tekenKaart = tekenKaart; Maker.tekenVraag = tekenVraag;
@@ -255,30 +263,30 @@ const adres = sub => { const m = /^(herinnering|verrassing)-(\d+)$/.exec(sub || 
 const STEUN = [
   ['Een blunder', n => `Welke blunder van ${n} wordt nog steeds opgehaald?`], ['Typisch', n => `Welke uitspraak of gewoonte is typisch ${n}?`],
   ['Een uitje', n => `Welk uitje of welke vakantie met ${n} vergeet niemand?`], ['Het begin', n => `Hoe leerden jullie ${n} kennen?`],
-  ['Eten en drinken', n => `Wat gebeurt er altijd als ${n} kookt, trakteert of een borrel drinkt?`], ['Trots', n => `Waar mag ${n} trots op zijn?`],
-  ['Geheimpje', n => `Wat weet bijna niemand over ${n}?`], ['Kapot', n => `Wat heeft ${n} ooit gesloopt, verloren of vergeten?`]];
+  ['Eten en drinken', n => `Wat gebeurt er altijd als ${n} ${ww('kookt, trakteert of een borrel drinkt', 'koken, trakteren of een borrel drinken')}?`], ['Trots', n => `Waar ${ww('mag', 'mogen')} ${n} trots op zijn?`],
+  ['Geheimpje', n => `Wat weet bijna niemand over ${n}?`], ['Kapot', n => `Wat ${ww('heeft', 'hebben')} ${n} ooit gesloopt, verloren of vergeten?`]];
 // kant-en-klare kaarten waar de naam vanzelf in komt; zonder hij of zij, zodat ze altijd kloppen
 const KLAAR = [
   ['werk', n => `De eerste werkdag van ${n}: een kwartier te vroeg en meteen de verkeerde deur.`, 'terug', 2, '⏰'],
-  ['werk', n => `${n} vindt in de vergadering eindelijk de oplossing. Applaus!`, 'krijg', 150, '🎤'],
-  ['werk', n => `De koffie is op en ${n} merkt het als eerste. Jij haalt nieuwe.`, 'betaal', 40, '☕'],
+  ['werk', n => `${n} ${ww('vindt', 'vinden')} in de vergadering eindelijk de oplossing. Applaus!`, 'krijg', 150, '🎤'],
+  ['werk', n => `De koffie is op en ${n} ${ww('merkt', 'merken')} het als eerste. Jij haalt nieuwe.`, 'betaal', 40, '☕'],
   ['werk', n => `Het personeelsuitje met ${n}: niemand weet meer hoe laat het werd.`, 'vooruit', 4, '🚌'],
   ['huwelijk', n => `De eerste dans van ${n}. Er zijn beelden van.`, 'vaniedereen', 25, '💃'],
   ['huwelijk', () => 'De trouwfoto komt uit de doos. Dat kapsel!', 'krijg', 100, '❤️'],
   ['huwelijk', () => 'Samen een kast in elkaar zetten. Er bleven vier schroeven over.', 'betaal', 60, '🔧'],
   ['huwelijk', n => `De huwelijksreis van ${n}: verdwaald, en toch de mooiste week.`, 'vooruit', 3, '⛴️'],
-  ['verjaardag', n => `${n} blaast alle kaarsjes in één keer uit.`, 'krijg', 100, '🎂'],
+  ['verjaardag', n => `${n} ${ww('blaast', 'blazen')} alle kaarsjes in één keer uit.`, 'krijg', 100, '🎂'],
   ['verjaardag', n => `Iedereen zingt voor ${n}, behalve in de maat.`, 'vaniedereen', 20, '🎶'],
   ['verjaardag', () => 'Het cadeau was al eens eerder gegeven. Door jou.', 'betaal', 50, '🎁'],
   ['pensioen', n => `De wekker van ${n} mag eindelijk de kast in.`, 'krijg', 120, '⏰'],
-  ['pensioen', n => `${n} heeft het nu drukker dan ooit.`, 'vooruit', 5, '🚲'],
+  ['pensioen', n => `${n} ${ww('heeft', 'hebben')} het nu drukker dan ooit.`, 'vooruit', 5, '🚲'],
   ['pensioen', () => 'De afscheidsspeech duurt langer dan de loopbaan.', 'terug', 2, '🎤'],
-  ['', n => `${n} vertelt weer dat ene verhaal. Iedereen kan het meezeggen.`, 'krijg', 75, '🎭'],
-  ['', n => `${n} trakteert. Niemand had het verwacht.`, 'vaniedereen', 25, '🥂'],
+  ['', n => `${n} ${ww('vertelt', 'vertellen')} weer dat ene verhaal. Iedereen kan het meezeggen.`, 'krijg', 75, '🎭'],
+  ['', n => `${n} ${ww('trakteert', 'trakteren')}. Niemand had het verwacht.`, 'vaniedereen', 25, '🥂'],
   ['', n => `Jij vergat ${n} te bellen. Dat maak je goed met bloemen.`, 'betaal', 50, '🌿'],
-  ['', n => `${n} heeft nog een tip voor je achter de hand.`, 'troef', null, '🔑'],
+  ['', n => `${n} ${ww('heeft', 'hebben')} nog een tip voor je achter de hand.`, 'troef', null, '🔑'],
   ['', n => `De routebeschrijving van ${n} klopte bijna.`, 'terug', 3, '🚌'],
-  ['', n => `${n} heeft gekookt. Raad eens wie de pannen mag doen.`, 'afwas', null, '🍽️'],
+  ['', n => `${n} ${ww('heeft', 'hebben')} gekookt. Raad eens wie de pannen mag doen.`, 'afwas', null, '🍽️'],
   ['', n => `Een spelletje tegen ${n}. Jij wint, en dat gebeurt zelden.`, 'krijg', 120, '🎲'],
   ['', () => 'De groepsfoto: twaalf pogingen en altijd iemand met de ogen dicht.', 'aaniedereen', 10, '📸']];
 const hoofdletter = t => t.charAt(0).toUpperCase() + t.slice(1);
@@ -302,7 +310,7 @@ function voegToe(verhalen, s, api) {
 }
 function tekenSnel(el, api) {
   const s = snelStapel, n = naam();
-  const vak = h('textarea.i-schrijf', { id: 'i-snel', rows: 5, 'aria-describedby': 'i-snel-tel', placeholder: steunNu ? 'Schrijf het hier, zoals je het aan tafel zou vertellen' : `Bijv. Weet je nog dat ${n} de bedrijfsbus in de sloot parkeerde?` });
+  const vak = h('textarea.i-schrijf', { id: 'i-snel', rows: 5, 'aria-describedby': 'i-snel-tel', placeholder: steunNu ? 'Schrijf het hier, zoals je het aan tafel zou vertellen' : 'Bijv. ' + vbVerhaal() });
   vak.value = concept.lees();
   const tel = h('span', { id: 'i-snel-tel' }), waarschuw = h('div.i-live'), maak = Maker.knop('Maak de kaart', () => doe(splitsVerhalen(vak.value).stukken), 'hoofd'), los = Maker.knop('', () => doe(splitsVerhalen(vak.value).regels), 'sec');
   function bij() {
@@ -370,7 +378,7 @@ function tekenKaartEdit(el, api, a) {
   function ververs() {
     const nu = k(), fout = net(nu.tekst) ? kaartFout(nu, api.editie) : '', z = zinVan(nu, api.editie);
     voor.replaceChildren(tekenKaart(nu, a.s, api.editie));
-    const stil = !aan && net(nu.tekst) && z && !leesDoet(nu.tekst, api.editie) && !fout, dubbel = aan && z && leesDoet(verhaal, api.editie);
+    const stil = !aan && net(nu.tekst) && z && !leesDoet(nu.tekst, api.editie) && !fout && !isStandaard(nu), dubbel = aan && z && leesDoet(verhaal, api.editie);
     zinRij.replaceChildren(...(z && net(nu.tekst) ? [aan ? h('div.i-zin', {}, h('span', {}, 'Er komt achter te staan: ', h('b', {}, z)), dubbel ? Maker.knop('Laat weg', () => zin(false), 'sec') : null) : ''] : []).filter(Boolean));
     melding.replaceChildren(...[
       fout ? Maker.let_(fout, 'let') : null, stil ? Maker.let_('In je verhaal staat niet wat er gebeurt. Dan is het voor de speler een verrassing.', 'let') : null,
@@ -391,14 +399,14 @@ function tekenKaartEdit(el, api, a) {
       : d.t ? veld.getal(d.veld === 'stappen' ? { label: 'Hoeveel vakken?', waarde: waardeVan(k()), min: 1, max: 12, stap: 1, achter: 'vakken', zet: set }
         : { label: d.veld === 'iedereen' ? 'Hoeveel per speler?' : 'Hoeveel?', waarde: waardeVan(k()), min: 5, max: d.veld === 'iedereen' ? 200 : 500, stap: d.veld === 'iedereen' ? 5 : 10, voor: api.editie.munt, zet: set }) : null].filter(Boolean));
   }
-  const keus = h('fieldset.i-kies', {}, h('legend', {}, 'De speler die de kaart pakt...'), ...DOET.map(d => {
+  const keus = h('fieldset.i-kies', {}, h('legend', {}, 'De speler die de kaart pakt...'), ...DOET.filter(d => d.id !== 'troef' || !zonderTroef(e) || k().troef).map(d => {
     const r = h('input', { type: 'radio', name: 'i-doet', value: d.id });
     r.checked = soortVan(k()) === d.id;
     r.addEventListener('change', () => { zetK(n => { zetDoet(n, d.id, d.std); if (aan) n.tekst = voegSamen(verhaal, n, api.editie, true); }); tekenWaarde(); ververs(); });
-    return h('label', {}, r, pl(d.ico), h('span', {}, d.titel));
+    return h('label', {}, r, pl(d.ico), h('span', {}, d.id === 'troef' && zonderTroef(e) ? `Krijgt ${Maker.geld(TROEF_GELD)}, want je speelt zonder troeven` : d.titel));
   }));
   voegIn(el, 
-    blok('Het verhaal', null, veld.tekst({ label: 'Wat gebeurde er?', regels: 4, max: aan ? MAX_VERHAAL : MAX, waarde: verhaal, voorbeeld: `Bijv. Weet je nog dat ${naam()} de bedrijfsbus in de sloot parkeerde?`,
+    blok('Het verhaal', null, veld.tekst({ label: 'Wat gebeurde er?', regels: 4, max: aan ? MAX_VERHAAL : MAX, waarde: verhaal, voorbeeld: 'Bijv. ' + vbVerhaal(),
       zet: v => { verhaal = v; zetK(n => { n.tekst = voegSamen(v, n, api.editie, aan); }); ververs(); } }), zinRij, melding),
     blok('Wat gebeurt er in het spel?', null, keus, waarde), beeldKaart,
     blok('Foto of plaatje', 'Met een foto erbij wordt het pas echt herkenbaar.', veld.foto({ label: 'Foto op de kaart', pad: a.pad + '.foto', hulp: 'De foto komt in de plaats van het plaatje.', na: () => api.teken() }), k().foto || k().video ? null : veld.beeld({ label: 'Plaatje', pad: a.pad + '.ico' })),
@@ -448,10 +456,18 @@ Maker.onderdeel({
 });
 
 // ================================================================ QUIZ EN MINISPELLEN
-const VRAAGIDEE = [n => `Waar had ${n} de eerste werkdag?`, n => `Wat neemt ${n} altijd mee op vakantie?`, n => `Wat is het lievelingseten van ${n}?`, n => `Welk liedje zet ${n} altijd harder?`, n => `Waar heeft ${n} een hekel aan?`,
-  n => `Wat was de eerste auto van ${n}?`, n => `Wat zegt ${n} het vaakst?`, n => `Wat wilde ${n} vroeger worden?`, n => `Hoe laat staat ${n} in het weekend op?`, n => `Wat is ${n} altijd kwijt?`];
-const SPELLEN = [['quiz', '🎤', 'Feestquiz', 'Een vraag, en wie het snelst goed tikt krijgt de meeste punten.'], ['kaarsjes', '🎂', 'Kaarsjes uit!', 'Tik alle kaarsjes uit. Sommige gaan stiekem weer aan.'],
-  ['stop', '⏰', 'Stop de wijzer', 'Stop de wijzer precies op de ster, drie keer en steeds sneller.'], ['onthoud', '🎁', 'Onthoud het feest', 'Kijk welke plaatjes oplichten en tik ze in dezelfde volgorde na.'], ['ballon', '🎈', 'Pomp de ballon', 'Hoe groter hoe beter, maar knapt hij, dan krijg je niets.']];
+const VRAAG_BIJ = {
+  werk: [n => `Waar ${ww('had', 'hadden')} ${n} de eerste werkdag?`, n => `Wat staat er altijd op het bureau van ${n}?`],
+  pensioen: [n => `Waar ${ww('begon', 'begonnen')} ${n} ooit met werken?`, n => `Wat ${ww('gaat', 'gaan')} ${n} als eerste doen, nu het mag?`],
+  huwelijk: [() => 'Waar was de allereerste ontmoeting?', () => 'Wat was het eerste lied op de bruiloft?', () => 'Waar ging de huwelijksreis heen?'],
+  verjaardag: [n => `In welk jaar ${ww('is', 'zijn')} ${n} geboren?`, n => `Wat was het lievelingsspeelgoed van ${n}?`]
+};
+const VRAAGIDEE = [n => `Wat ${ww('neemt', 'nemen')} ${n} altijd mee op vakantie?`, n => `Wat is het lievelingseten van ${n}?`, n => `Welk liedje ${ww('zet', 'zetten')} ${n} altijd harder?`, n => `Waar ${ww('heeft', 'hebben')} ${n} een hekel aan?`,
+  n => `Wat was de eerste auto van ${n}?`, n => `Wat ${ww('zegt', 'zeggen')} ${n} het vaakst?`, n => `Wat ${ww('wilde', 'wilden')} ${n} vroeger worden?`, n => `Hoe laat ${ww('staat', 'staan')} ${n} in het weekend op?`, n => `Wat ${ww('is', 'zijn')} ${n} altijd kwijt?`];
+const SPELLEN = Maker.KEUZES.minispellen, quizMee = e => Maker.keuzeAan('minispellen', e).includes('quiz');
+// zoals het spel kiest: de quiz zit er twee keer in, en alleen als er een vraag is
+const vraagKan = e => e.quiz.some(q => net(q.vraag) && net(q.opties[q.goed]) && q.opties.filter(x => net(x)).length > 1) || wieVertelde(e) > 0;
+const quizDeel = e => { const n = Maker.keuzeAan('minispellen', e).length; return quizMee(e) ? 2 / (n + 1) : 0; };
 const wieVertelde = e => { const met = alle(e).filter(k => net(k.van) && net(k.tekst)); return new Set(met.map(k => sleutel(k.van))).size >= 2 ? met.length : 0; };
 // Leest een geplakt lijstje: per vraag een regel met een vraagteken, daaronder de antwoorden. Het eerste (of het gemarkeerde) is goed.
 function leesVragen(ruw) {
@@ -485,13 +501,13 @@ const vraagErbij = (api, q) => {
 function tekenQuizlijst(el, api) {
   const e = api.editie, dub = dubbelen(e.quiz, q => q.vraag), lijst = e.quiz.map((q, i) => ({ q, i })), van = lijst.filter(x => !isStdVraag(x.q)), vast = lijst.filter(x => isStdVraag(x.q)), auto = wieVertelde(e);
   const item = ({ q, i }) => ({ ico: '🎤', titel: net(q.vraag) || 'Nieuwe vraag (nog leeg)', onder: net(q.opties[q.goed]) ? 'Goed: ' + net(q.opties[q.goed]) : 'Nog geen goed antwoord', merk: vraagFout(q, e, dub) ? 'let op' : null, doel: 'quiz/' + i });
-  const keer = e.miniElke > 0 && e.maxRondes > 0 ? Math.floor(e.maxRondes / e.miniElke) : 0, quizKeer = Math.max(1, Math.round(keer / 3));
-  const gehad = new Set(e.quiz.map(q => sleutel(q.vraag))), idee = VRAAGIDEE.map(f => f(naam())).filter(v => !gehad.has(sleutel(v))).slice(0, 5);
+  const keer = e.miniElke > 0 && e.maxRondes > 0 ? Math.floor(e.maxRondes / e.miniElke) : 0, quizKeer = Math.max(1, Math.round(keer * quizDeel(e)));
+  const gehad = new Set(e.quiz.map(q => sleutel(q.vraag))), idee = [...(VRAAG_BIJ[gelegenheid()] || []), ...VRAAGIDEE].map(f => f(naam())).filter(v => !gehad.has(sleutel(v))).slice(0, 5);
   voegIn(el, 
-    e.miniElke > 0 ? null : Maker.let_('De minispellen staan uit, dus de quiz komt ook niet voorbij. Zet ze aan bij Minispellen.', 'let'),
+    e.miniElke > 0 && quizMee(e) ? null : Maker.let_([e.miniElke > 0 ? 'De quiz staat uit, dus deze vragen komen niet voorbij.' : 'De minispellen staan uit, dus de quiz komt ook niet voorbij.', h('div', {}, h('a.b-link', { href: '#quiz/spellen' }, 'Zet aan bij Minispellen'))], 'let'),
     blok(null, null, h('div.i-knoppen', {}, Maker.knop('Nieuwe vraag', () => vraagErbij(api, { vraag: '', opties: ['', ''], goed: 0 }), 'hoofd'), Maker.knop('Plak een lijstje', () => api.naar('quiz/plakken'), 'sec')),
       idee.length ? h('p', {}, h('b', {}, 'Of begin met een van deze:')) : null, h('div.i-steun', {}, ...idee.map(v => Maker.knop(v, () => vraagErbij(api, { vraag: v, opties: ['', ''], goed: 0 }), 'sec')))),
-    blok(`Van jou (${van.length})`, keer ? `In een spel van ${e.maxRondes} rondes komt de quiz ongeveer ${quizKeer} keer voorbij. Een stuk of tien vragen is dus al ruim genoeg.` : null, van.length ? Maker.lijst({ items: van.map(item) }) : Maker.uitleg(`Nog geen eigen vragen. Vragen over ${naam()} zijn het leukst.`)),
+    blok(`Van jou (${van.length})`, keer && quizMee(e) ? `In een spel van ${e.maxRondes} rondes komt de quiz ongeveer ${quizKeer} keer voorbij. Een stuk of tien vragen is dus al ruim genoeg.` : null, van.length ? Maker.lijst({ items: van.map(item) }) : Maker.uitleg(`Nog geen eigen vragen. Vragen over ${naam()} zijn het leukst.`)),
     auto ? Maker.let_(`Het spel maakt zelf ook ${mv(auto, 'vraag', 'vragen')}: "Wie vertelde dit verhaal?", bij de kaarten waar een naam op staat.`, 'goed') : null,
     vast.length ? blok(`Standaard (${vast.length})`, 'Algemene vragen over feesten en jubilea.', Maker.lijst({ items: vast.map(item) }),
       van.some(x => !vraagFout(x.q, e, dub)) ? Maker.knop('Haal de standaardvragen weg', () => api.doe('Standaardvragen weggehaald', x => { x.quiz = x.quiz.filter(q => !isStdVraag(q)); }, { melding: true }), 'stil') : null)
@@ -504,7 +520,7 @@ function tekenVraagEdit(el, api, i) {
   const ververs = () => { const f = begonnen() ? vraagFout(q(), api.editie) : ''; melding.replaceChildren(...(f ? [Maker.let_(f, 'let')] : [])); voor.replaceChildren(tekenVraag(q())); };
   const schrijf = () => { const o = [...v]; while (o.length > 2 && !o[o.length - 1]) o.pop(); api.zet(pad, Object.assign(kloon(q()), { opties: o, goed: 0 })); ververs(); };
   const a = (n, label, voorbeeld) => veld.tekst({ label, max: MAX_ANTW, waarde: v[n], voorbeeld, zet: x => { v[n] = net(x, MAX_ANTW); schrijf(); } });
-  voegIn(el, blok('De vraag', null, veld.tekst({ label: 'Wat vraag je?', pad: pad + '.vraag', max: MAX_VRAAG, regels: 2, voorbeeld: `Bijv. Wat had ${naam()} op de eerste werkdag bij zich?` })),
+  voegIn(el, blok('De vraag', null, veld.tekst({ label: 'Wat vraag je?', pad: pad + '.vraag', max: MAX_VRAAG, regels: 2, voorbeeld: 'Bijv. ' + vbVraag() })),
     blok('De antwoorden', 'Eén fout antwoord is genoeg. Het spel zet ze steeds in een andere volgorde.', a(0, 'Het goede antwoord', 'Bijv. Een rol drop'), a(1, 'Een fout antwoord', 'Bijv. Een cactus'), a(2, 'Nog een fout antwoord (mag leeg)', ''), a(3, 'Nog een fout antwoord (mag leeg)', ''), melding),
     h('section.i-voor.i-smal', { 'aria-label': 'Voorbeeld van de vraag' }, h('h3', {}, 'Zo ziet de speler hem'), voor),
     h('div.i-knoppen', {}, Maker.knop('Klaar', () => api.naar('quiz'), 'hoofd'), Maker.knop('Nog een vraag', () => vraagErbij(api, { vraag: '', opties: ['', ''], goed: 0 }), 'sec'),
@@ -534,23 +550,26 @@ function tekenSpellen(el, api) {
   voegIn(el, blok('Hoe vaak een minispel?', 'Iedereen speelt dan tegelijk op de eigen telefoon. De beste helft wint geld.',
     veld.keuze({ label: 'Hoe vaak', waarde: e.miniElke, vorm: 'lijst', opties: opties.map(([w, titel, uitleg]) => ({ waarde: w, titel, uitleg })), zet: w => api.doe('Minispellen aangepast', x => { x.miniElke = +w; }) }),
     n ? Maker.uitleg(`Met ${e.maxRondes} rondes zijn dat er ${n} in een spel.`) : null));
-  if (!uit) voegIn(el, blok('Wat valt er te winnen?', 'De winnaar krijgt ook een troefkaart. Wie het minst bezit, krijgt een dubbele prijs.', Maker.rij(...['Eerste prijs', 'Tweede prijs', 'Derde prijs'].map((label, i) => veld.getal({ label, pad: 'miniPrijs.' + i, min: 0, max: 1000, stap: 10, voor: e.munt })))),
-    blok('Dit zijn de minispellen', Maker.KAN.minispellen ? 'Zet uit wat je niet wilt.' : 'Het spel wisselt ze af; de quiz komt twee keer zo vaak.', ...SPELLEN.map(([id, ico, titel, uitleg]) => {
-      const kies = Maker.KAN.minispellen, nu = Array.isArray(e.minispellen) ? e.minispellen : SPELLEN.map(x => x[0]);
-      return h('div.i-spel', {}, pl(ico), h('div', {}, h('b', {}, titel), h('p', {}, uitleg)), kies ? veld.schakel({ label: 'Aan', waarde: nu.includes(id), zet: aan => {
-        const l = SPELLEN.map(x => x[0]).filter(x => x === id ? aan : nu.includes(x)); if (!l.length) { api.melding('Laat er minstens één aan staan, of kies bij Hoe vaak voor Nooit.', { soort: 'fout' }); return api.teken(); }
-        api.doe('Minispellen aangepast', x => { x.minispellen = l; });
-      } }) : h('a', { href: `index.html?demo=mini&soort=${id}`, target: '_blank', rel: 'noopener', 'aria-label': `${titel} bekijken (opent een nieuw tabblad)` }, 'Bekijk'));
-    })));
+  if (!uit) voegIn(el, blok('Wat valt er te winnen?', `${zonderTroef(e) ? '' : 'De winnaar krijgt ook een troefkaart. '}Wie het minst bezit, krijgt een dubbele prijs.`, Maker.rij(...['Eerste prijs', 'Tweede prijs', 'Derde prijs'].map((label, i) => veld.getal({ label, pad: 'miniPrijs.' + i, min: 0, max: 1000, stap: 10, voor: e.munt })))),
+    blok('Welke minispellen?', 'Het spel wisselt ze af; de quiz komt twee keer zo vaak. Zet uit wat je niet wilt.', h('div.i-spellen', {}, ...SPELLEN.map(({ id, ico, naam: titel, uitleg }) => {
+      const nu = Maker.keuzeAan('minispellen', e);
+      return h('div.i-spel', {}, veld.schakel({ ico, label: titel, uitleg, merk: 'spel:' + id, waarde: nu.includes(id), zet: aan => {
+        const l = SPELLEN.map(x => x.id).filter(x => x === id ? aan : nu.includes(x));
+        if (!l.length) return api.doe('Minispellen uitgezet', x => { x.miniElke = 0; delete x.minispellen; }, { melding: 'Dat was de laatste. Je speelt nu zonder minispellen.' });
+        api.doe(`${titel} ${aan ? 'aangezet' : 'uitgezet'}`, x => Maker.zetKeuze('minispellen', l, x));
+      } }), h('div.i-spel-k', {}, h('a', { href: `index.html?demo=mini&soort=${id}`, target: '_blank', rel: 'noopener', 'aria-label': `${titel} uitproberen (opent een nieuw tabblad)` }, 'Probeer het uit')));
+    })), quizMee(e) && !vraagKan(e) ? Maker.let_('Er zijn nog geen quizvragen. Tot die tijd slaat het spel de quiz over.', 'let') : null));
 }
 Maker.onderdeel({
   id: 'quiz', titel: 'Quiz en minispellen', ico: '🎤', groep: 'Het spel vullen', kort: 'Vragen waar iedereen tegelijk op antwoordt, en de spelletjes tussendoor',
-  status(e) { const n = e.quiz.filter(q => net(q.vraag) && !isStdVraag(q)).length, s = e.quiz.filter(isStdVraag).length; return { deel: Math.min(1, n / 6), tekst: e.miniElke > 0 ? (n ? `${mv(n, 'eigen vraag', 'eigen vragen')}${s ? `, ${s} standaard` : ''}` : `${s} standaardvragen`) : 'Minispellen staan uit' }; },
+  status(e) { const n = e.quiz.filter(q => net(q.vraag) && !isStdVraag(q)).length, s = e.quiz.filter(isStdVraag).length; return { deel: Math.min(1, n / 6), tekst: e.miniElke > 0 && !quizMee(e) ? `Quiz uit, ${mv(Maker.keuzeAan('minispellen', e).length, 'ander minispel', 'andere minispellen')}` : e.miniElke > 0 ? (n ? `${mv(n, 'eigen vraag', 'eigen vragen')}${s ? `, ${s} standaard` : ''}` : `${s} standaardvragen`) : 'Minispellen staan uit' }; },
   punten(e) {
+    if (!(e.miniElke > 0) || !quizMee(e)) return [];      // de quiz doet niet mee, dus hier valt niets na te kijken
     const dub = dubbelen(e.quiz, q => q.vraag), gezien = new Set();
+    if (!vraagKan(e) && Maker.keuzeAan('minispellen', e).length === 1) return [{ ernst: 'let', tekst: 'Alleen de quiz staat aan, maar er zijn geen vragen. Zo komt er geen enkel minispel.', doel: 'quiz' }];
     return e.quiz.map((q, i) => { const f = vraagFout(q, e, dub), t = sleutel(q.vraag); if (!f || (t && gezien.has(t))) return null; if (t) gezien.add(t); return { ernst: 'let', tekst: t ? `Quizvraag "${net(q.vraag, 38)}…": ${f.charAt(0).toLowerCase() + f.slice(1)}` : 'Er is een lege quizvraag. Die doet niet mee.', doel: 'quiz/' + i }; }).filter(Boolean);
   },
-  tips(e) { const n = e.quiz.filter(q => !isStdVraag(q)).length; return e.miniElke > 0 && n < 4 ? [{ gewicht: n ? 40 : 60, tekst: n ? 'Bedenk nog een paar quizvragen' : `Bedenk een quizvraag over ${naam()}`, doel: 'quiz' }] : []; },
+  tips(e) { const n = e.quiz.filter(q => !isStdVraag(q)).length; return e.miniElke > 0 && quizMee(e) && n < 4 ? [{ gewicht: n ? 40 : 60, tekst: n ? 'Bedenk nog een paar quizvragen' : `Bedenk een quizvraag over ${naam()}`, doel: 'quiz' }] : []; },
   subTitel(e, sub) { return sub === 'plakken' ? 'Vragen plakken' : /^\d+$/.test(sub || '') ? 'Quizvraag' : undefined; },
   teken(el, api, sub) {
     if (sub === 'plakken') return tekenPlakken(el, api);
@@ -691,7 +710,7 @@ function tekenInkorten(el, api, x) {
   bij();
 }
 Maker.onderdeel({
-  id: 'inzendingen', titel: 'Hulp van gasten', ico: '🎁', groep: 'Het spel vullen', kort: 'Laat familie, vrienden en collega\'s verhalen en quizvragen insturen',
+  id: 'inzendingen', titel: 'Hulp van gasten', ico: '🎁', groep: 'Het spel vullen', kort: 'Laat gasten zelf verhalen en quizvragen insturen',
   start(api) {
     const kijk = () => {
       if (!/^#inzending&/.test(location.hash)) return false;

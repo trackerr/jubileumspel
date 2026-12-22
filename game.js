@@ -632,7 +632,7 @@ async function speelAf(was, st) {
 // zodat het spel meteen verder kan als 3D niet laadt of wegvalt.
 let bord = null, bordVan = '', bordBezig = false, bordMis = false;
 const wilPlat = () => QS.has('plat') || localStorage.jubBord === 'plat';
-const bordTekst = () => JSON.stringify([C.titel, C.ondertitel, C.munt, C.groepen, C.vakken]);
+const bordTekst = () => JSON.stringify([C.titel, C.ondertitel, C.munt, C.groepen, C.vakken, (C.uiterlijk || {}).tafel || 'turkoois']);
 async function start3d() {
   if (bord || bordBezig || bordMis || wilPlat() || !window.Bord3D) return tekenBordKeuze();
   bordBezig = true;
@@ -863,7 +863,7 @@ function toonKaartVan(stapel, i, wie, sluitTekst, vol) {
   el.classList.toggle('mee', !vol);
   el.innerHTML = '<div class="kaart3 s-' + esc(stapel) + '"><div class="kaartin rug" aria-hidden="true"><div class="rugin">' + pl(rug ? rug.ico : '🎁') + '<b>' + esc(rug ? rug.naam : stapel) + '</b></div></div>'
     + '<div class="kaartin voor"><div class="kstapel">' + esc(stapel) + ' voor ' + esc(wie || '') + '</div>'
-    + beeld + '<p>' + esc(k.tekst) + '</p><small>' + [k.van ? 'Ingestuurd door ' + esc(k.van) : '', esc(sluitTekst)].filter(Boolean).join(' · ') + '</small></div></div>';
+    + beeld + '<p>' + esc(kaartTekst(k)) + '</p><small>' + [k.van ? 'Ingestuurd door ' + esc(k.van) : '', esc(sluitTekst)].filter(Boolean).join(' · ') + '</small></div></div>';
   const kaart = el.firstChild;
   venster(el, true); geluid('kaart');
   if (rustigeWens()) kaart.classList.add('om'); else setTimeout(() => { if (kaartNr === nr) { kaart.classList.add('om'); geluid('omdraai'); } }, 620);
@@ -2021,6 +2021,7 @@ document.addEventListener('click', e => {
 let lobbyGezien = new Set(), lobbyLijst = '';      // wie er al aan tafel zat: alleen een nieuwe speler komt binnenspringen
 function tekenLobby(ik) {
   $('#kCode').classList.toggle('hidden', !LOKAAL);
+  $('#lobby').classList.toggle('leidt', isHost);      // een gast hoeft hier niets te doen en leest eerst het welkomstwoord
   $('#lCode').textContent = code;
   $('#lAantal').textContent = V.players.length === 1 ? 'Nog 5 plekken aan tafel' : V.players.length + ' aan tafel';
   const erbij = V.players.filter(p => lobbyGezien.size && !lobbyGezien.has(p.id)), nieuwLi = p => (lobbyGezien.has(p.id) ? '' : ' nieuw');
@@ -2066,11 +2067,11 @@ function tekenVak() {
     const heb = o != null ? C.vakken.filter((w, j) => w.type === 'special' && V.owner[j] === o).length : 0;
     r = '<table>' + C.specialHuur.map((h, n) => `<tr class="${heb === n + 1 ? 'nu' : ''}"><td>Huur met ${n + 1} voertuig${n ? 'en' : ''}</td><td>${geld(h * hk)}</td></tr>`).join('') + '</table>';
   } else r = `<p class="uitlegvak">${{
-    start: `Elke keer dat je langskomt krijg je ${geld(C.salaris)} en een troef.` + (instelling('steun', 200) > 0 ? ` Wie op dat moment het minst waard is, krijgt ${geld(instelling('steun', 200))} extra.` : ''),
+    start: `Elke keer dat je langskomt krijg je ${geld(C.salaris)}${troevenMee().length ? ' en een troef' : ''}.` + (instelling('steun', 200) > 0 ? ` Wie op dat moment het minst waard is, krijgt ${geld(instelling('steun', 200))} extra.` : ''),
     kaart: 'Trek een kaart en kijk wat er gebeurt.',
     belasting: `Stort ${geld(v.bedrag || 0)} in de cadeaupot.`,
     pot: `Wie hier landt, wint de hele cadeaupot. Er zit nu ${geld(V.pot || 0)} in.`,
-    afwas: 'Hier sta je als je afwasdienst hebt. Alleen op bezoek? Dan ligt er een troef voor je in de keukenla.',
+    afwas: 'Hier sta je als je afwasdienst hebt. Alleen op bezoek? Dan ' + (troevenMee().length ? 'ligt er een troef voor je in de keukenla.' : 'is er niets aan de hand.'),
     naarafwas: 'Direct naar de afwasdienst: je slaat een beurt over (of je koopt hem af voor ' + geld(instelling('afkoop', 50)) + ').' }[v.type] || ''}</p>`;
   let kn = '', kop = '';
   if (v.prijs) {
@@ -2098,8 +2099,11 @@ let bezitVan = null;
 function tekenBezit() {
   const p = V.players.find(q => q.id === (bezitVan || me)); if (!p) return venster($('#bezitModal'), false);
   const mij = p.id === me, cur = V.players[V.turn], mag = mij && cur.id === me && V.phase === 'play' && V.stage !== 'buy' && V.stage !== 'veiling' && !V.mini && !p.bankrupt;
-  const zijn = C.vakken.map((v, i) => i).filter(i => V.owner[i] === p.id);
-  const rijen = zijn.map(i => {
+  const alle = C.vakken.map((v, i) => i).filter(i => V.owner[i] === p.id);
+  // hebben de kleuren in deze editie een naam, dan staan de plekken per kleur bij elkaar met die naam erboven
+  const koppen = groepNamen(), zijn = koppen ? soortenPlek().flatMap(g => alle.filter(i => (C.vakken[i].groep || null) === g)) : alle;
+  const rijen = zijn.map((i, n) => {
+    const gr = C.vakken[i].groep || null, kop = koppen && (!n || (C.vakken[zijn[n - 1]].groep || null) !== gr) ? groepKop(gr) : '';
     const v = C.vakken[i], l = V.level[i] || 0, g = v.groep ? C.groepen[v.groep] : null, vol = v.type === 'straat' && groepVol(V, i), mag4 = v.type === 'straat' && !!g && magSlinger(V, i);
     let info = 'Huur ' + geld(huur(V, i));
     if (v.type === 'straat') info += l ? ' · ' + l + ' ' + esc(C.upgradeNaam) + (l > 1 ? 's' : '') : vol ? ' · hele kleur, dubbele huur' : mag4 && mij ? ' · klaar voor ' + esc(C.upgradeNaam) + 's' : '';
@@ -2110,24 +2114,29 @@ function tekenBezit() {
       if (l) kn += '<button class="sec" data-act="sell" data-i="' + i + '">' + esc(hoofd(C.upgradeNaam)) + ' weg (+' + geld(slingerPrijs(v) * deel) + ')</button>';
       else if (ruilbaar(V, i, me)) kn += '<button class="sec" data-act="sell" data-i="' + i + '">Verkopen (+' + geld(v.prijs * deel) + ')</button>';
     }
-    return '<div class="bezitrij" style="--g:' + (g ? g.kleur : '#d5e6e4') + '"><button class="deedkop" data-vak="' + i + '" aria-label="Details van ' + esc(v.naam) + '">' + pl(v.ico) + '<span><b>' + esc(v.naam) + '</b><small>' + info + '</small></span>'
+    return kop + '<div class="bezitrij" style="--g:' + (g ? g.kleur : '#d5e6e4') + '"><button class="deedkop" data-vak="' + i + '" aria-label="Details van ' + esc(v.naam) + '">' + pl(v.ico) + '<span><b>' + esc(v.naam) + '</b><small>' + info + '</small></span>'
       + '<span class="slingers" aria-hidden="true">' + '<i></i>'.repeat(l) + '</span></button>' + (kn ? '<div class="knoppen">' + kn + '</div>' : '') + '</div>';
   }).join('');
   const uitleg = !mij || !zijn.length ? '' : mag ? (p.cash < 0 ? 'Je staat ' + geld(-p.cash) + ' rood. Verkoop tot je boven nul staat.' : slingerUitleg() + ' Dan gaat de huur flink omhoog.')
     : cur.id === me && V.phase === 'play' ? 'Rond eerst af wat er nu speelt; daarna kun je hier ophangen en verkopen.' : 'Ophangen en verkopen kan alleen in je eigen beurt.';
   const scroll = $('#bezitIn').scrollTop, t = mijnTroeven(p).length;
   $('#bezitIn').innerHTML = '<div class="kop">' + (mij ? 'Mijn bezit' : pion(p) + ' ' + esc(p.name)) + '</div><div class="in">'
-    + '<div class="cijfers"><div><small>Geld</small><b class="' + (p.cash < 0 ? 'neg' : '') + '">' + geld(p.cash) + '</b></div><div><small>Alles bij elkaar waard</small><b>' + geld(p.bankrupt ? 0 : vermogen(V, p.id)) + '</b></div><div><small>Troeven</small><b>' + t + '</b></div></div>'
+    + '<div class="cijfers' + (t || troevenMee().length ? '' : ' twee') + '"><div><small>Geld</small><b class="' + (p.cash < 0 ? 'neg' : '') + '">' + geld(p.cash) + '</b></div><div><small>Alles bij elkaar waard</small><b>' + geld(p.bankrupt ? 0 : vermogen(V, p.id)) + '</b></div>' + (t || troevenMee().length ? '<div><small>Troeven</small><b>' + t + '</b></div>' : '') + '</div>'
     + (rijen || '<p class="uitlegvak">' + (mij ? 'Je hebt nog geen plekken. Kom je op een vrije plek, dan mag je hem kopen.' : esc(p.name) + ' heeft nog geen plekken.') + '</p>')
     + (uitleg ? '<div class="hint">' + uitleg + '</div>' : '')
     + '<button class="sec" data-dicht="bezitModal">Sluiten</button></div>';
   $('#bezitIn').scrollTop = scroll;
 }
+// De namen van de kleuren (in te vullen in de maker). Heeft geen enkele kleur een naam, dan zijn er geen kopjes.
+const soortenPlek = () => [...Object.keys(C.groepen), null];
+const groepNaam = g => (g ? String((C.groepen[g] || {}).naam || '').trim() : 'Voertuigen');
+const groepNamen = () => Object.keys(C.groepen).some(g => groepNaam(g));
+const groepKop = g => (groepNamen() && groepNaam(g) ? '<div class="groepkop" role="heading" aria-level="3" style="--g:' + (g ? C.groepen[g].kleur : '#d5e6e4') + '">' + esc(groepNaam(g)) + '</div>' : '');
 function tekenPlekken() {
-  const scroll = $('#plekkenIn').scrollTop, soorten = [...Object.keys(C.groepen), null];
+  const scroll = $('#plekkenIn').scrollTop, soorten = soortenPlek();
   $('#plekkenIn').innerHTML = '<div class="kop">Alle plekken</div><div class="in">' + soorten.map(g => {
     const l = C.vakken.map((v, i) => i).filter(i => C.vakken[i].prijs && (C.vakken[i].groep || null) === g);
-    return l.length ? '<div class="groepje" style="--g:' + (g ? C.groepen[g].kleur : '#d5e6e4') + '">' + l.map(i => {
+    return l.length ? '<div class="groepje" style="--g:' + (g ? C.groepen[g].kleur : '#d5e6e4') + '">' + groepKop(g) + l.map(i => {
       const v = C.vakken[i], o = V.players.find(p => p.id === V.owner[i]), n = V.level[i] || 0;
       return '<button class="deedkop" data-vak="' + i + '">' + pl(v.ico) + '<span><b>' + esc(v.naam) + '</b></span><span class="slingers" aria-hidden="true">' + '<i></i>'.repeat(n) + '</span>' + (o ? '<span class="van">' + pion(o) + esc(o.name) + '</span>' : '<span class="van vrij">' + geld(koopPrijs(V, i)) + '</span>') + '</button>';
     }).join('') + '</div>' : '';
@@ -2150,11 +2159,12 @@ function slingerUitleg() {
 }
 function tekenRegels() {
   const nieuw = true, rondes = V && 'ronde' in V ? V.maxRondes : nieuw ? instelling('maxRondes', 12) : 0;
+  const troeven = troevenMee(), gebeurt = gebeurtenissenMee(), minis = minisMee();      // wat uit staat, komt in de uitleg niet voor
   const up = esc(C.upgradeNaam), start = C.vakken[0], pot = C.vakken.find(v => v.type === 'pot'), afwas = C.vakken[C.afwasVak] || {}, corvee = C.vakken.find(v => v.type === 'naarafwas');
   const stukken = [
     ['Doel', rondes > 0 ? 'Koop plekken en vang huur. We spelen ' + rondes + ' rondes. Een ronde is voorbij als iedereen aan de beurt is geweest. Daarna wint wie het meeste waard is: je geld plus wat je plekken en ' + up + 's gekost hebben.' : 'Koop plekken, vang huur en blijf als laatste over. Wie niet meer kan betalen, ligt eruit.'],
     ['Je beurt', 'Gooi de dobbelstenen (tik op de knop of schud je telefoon). Je pion loopt vanzelf. Gooi je dubbel, dan mag je nog een keer. Drie keer dubbel achter elkaar? Dan ga je naar de afwas. Tik op "Beurt klaar" als je niets meer wilt doen. Valt er niets meer te doen, dan geeft het spel de beurt na een paar tellen zelf door; tik op het scherm als je toch nog wilt nadenken.'],
-    ['' + esc(start.naam), 'Elke keer dat je langs ' + esc(start.naam) + ' komt, krijg je ' + geld(C.salaris) + ' en een troef. Iedereen begint met ' + geld(C.startGeld) + '.' + (nieuw && instelling('steun', 200) > 0 ? ' Wie op dat moment het minst waard is, krijgt ' + geld(instelling('steun', 200)) + ' extra.' : '')],
+    ['' + esc(start.naam), 'Elke keer dat je langs ' + esc(start.naam) + ' komt, krijg je ' + geld(C.salaris) + (troeven.length ? ' en een troef' : '') + '. Iedereen begint met ' + geld(C.startGeld) + '.' + (nieuw && instelling('steun', 200) > 0 ? ' Wie op dat moment het minst waard is, krijgt ' + geld(instelling('steun', 200)) + ' extra.' : '')],
     ['Kopen', 'Kom je op een plek die nog van niemand is, dan mag je hem kopen. Koop je niet (of heb je te weinig geld), dan wordt de plek geveild.'],
     ['Veiling', 'Iedereen mag bieden, in stappen van ' + (typeof BIEDSTAPPEN === 'undefined' ? [10, 50, 100] : BIEDSTAPPEN).slice(0, -1).join(', ') + ' of ' + (typeof BIEDSTAPPEN === 'undefined' ? 100 : BIEDSTAPPEN[BIEDSTAPPEN.length - 1]) + '. Wie niet meer wil, tikt op "Ik pas". De hoogste bieder krijgt de plek. Biedt niemand, dan blijft de plek vrij. Gebeurt er ' + veilDuur() + ' tellen niets, dan is de veiling voorbij.'],
     ['Huur', 'Kom je op een plek van iemand anders, dan betaal je huur. Dat gaat vanzelf. Heeft iemand alle plekken van één kleur, dan is de huur daar dubbel.' + (!nieuw ? '' : rondes > 0 ? (instelling('finaleHuur', 3) > 1 ? ' In de laatste ronde telt alle huur ' + instelling('finaleHuur', 3) + ' keer: dan kan er nog van alles gebeuren.' : '') : (instelling('duurderPer', 8) > 0 ? ' Het feest wordt steeds duurder: om de ' + instelling('duurderPer', 8) + ' rondes gaat de huur omhoog, naar ' + [1, 2, 3, 4].map(k => keerHuur({ phase: 'play', maxRondes: 0, ronde: 1 + k * instelling('duurderPer', 8) })).join(', ') + ' keer de gewone huur, en zo door.' : ''))],
@@ -2162,9 +2172,9 @@ function tekenRegels() {
     ['Voertuigen', 'De grijze vakken zijn voertuigen. Hoe meer voertuigen je hebt, hoe hoger de huur: ' + (C.specialHuur || []).map(geld).join(', ') + ' bij 1, 2, 3 en 4 voertuigen.'],
     ['Cadeaupot', 'Boetes en bijdragen gaan in de cadeaupot. Wie op ' + esc(pot ? pot.naam : 'het feestvak') + ' komt, wint alles wat erin zit.'],
     ['Afwasdienst', 'Kom je op ' + esc(corvee ? corvee.naam : 'het corvee-vak') + ' of trek je een afwaskaart, dan ga je naar ' + esc(afwas.naam || 'de afwas') + ' en sla je één beurt over.' + (nieuw ? ' Je kunt de afwas afkopen voor ' + geld(instelling('afkoop', 50)) + ' in de cadeaupot.' : '') + ' Kom je daar gewoon langs, dan is er niets aan de hand.'],
-    ['Troeven', 'Iedereen begint met één troef; je kunt er hoogstens ' + (typeof MAX_TROEF === 'number' ? MAX_TROEF : 3) + ' op zak hebben. Je krijgt er een bij als je langs ' + esc(start.naam) + ' komt, thuiskomt op je eigen plek, even bij de afwas kijkt, een minispel wint, of door een kaart. Je mag één troef per beurt spelen: tik op het kaartje in je hand. Sommige speel je voor je worp, andere erna.' + (typeof TROEVEN === 'undefined' ? '' : ' Dit zijn ze: ' + Object.values(TROEVEN).map(t => '<b>' + esc(t.naam) + '</b>: ' + esc(t.tekst)).join(' '))],
-    ...(C.gebeurtenissen === false ? [] : [['Gebeurtenissen', 'Vanaf ronde 2 is er elke ronde iets bijzonders. Je ziet het bij het begin van de ronde en daarna bovenin je scherm.' + (typeof GEBEURTENISSEN === 'undefined' ? '' : ' Dit kan er gebeuren: ' + Object.values(GEBEURTENISSEN).map(g => '<b>' + esc(g.naam) + '</b>: ' + esc(g.tekst)).join(' ')) ]]),
-    ...(instelling('miniElke', 2) > 0 ? [['Minispelen', (instelling('miniElke', 2) === 1 ? 'Elke ronde ' : 'Om de ' + instelling('miniElke', 2) + ' rondes ') + 'speelt iedereen tegelijk een kort minispel op zijn eigen telefoon. De beste scores krijgen geld en de winnaar ook een troef.']] : []),
+    ...(!troeven.length ? [] : [['Troeven', 'Iedereen begint met één troef; je kunt er hoogstens ' + (typeof MAX_TROEF === 'number' ? MAX_TROEF : 3) + ' op zak hebben. Je krijgt er een bij als je langs ' + esc(start.naam) + ' komt, thuiskomt op je eigen plek, even bij de afwas kijkt, ' + (minis.length && instelling('miniElke', 2) > 0 ? 'een minispel wint, ' : '') + 'of door een kaart. Je mag één troef per beurt spelen: tik op het kaartje in je hand. Sommige speel je voor je worp, andere erna. Dit zijn ze: ' + troeven.map(id => TROEVEN[id]).map(t => '<b>' + esc(t.naam) + '</b>: ' + esc(t.tekst)).join(' ')]]),
+    ...(!gebeurt.length ? [] : [['Gebeurtenissen', 'Vanaf ronde 2 is er ' + (gebeurt.length === 1 ? 'om de ronde' : gebeurt.length < Object.keys(GEBEURTENISSEN).length ? 'bijna elke ronde' : 'elke ronde') + ' iets bijzonders. Je ziet het bij het begin van de ronde en daarna bovenin je scherm.' + ' Dit kan er gebeuren: ' + gebeurt.map(id => GEBEURTENISSEN[id]).map(g => '<b>' + esc(g.naam) + '</b>: ' + esc(g.tekst)).join(' ')]]),
+    ...(instelling('miniElke', 2) > 0 && minis.length ? [['Minispelen', (instelling('miniElke', 2) === 1 ? 'Elke ronde ' : 'Om de ' + instelling('miniElke', 2) + ' rondes ') + 'speelt iedereen tegelijk een kort minispel op zijn eigen telefoon. De beste scores krijgen geld' + (troeven.length ? ' en de winnaar ook een troef' : '') + '.']] : []),
     ['Kaarten', 'Op een kaartvak trek je een kaart. Daar staat op wat er gebeurt: geld krijgen, betalen of verplaatsen. De kaarten komen van een geschudde stapel: elke kaart komt één keer voorbij voordat er opnieuw geschud wordt.'],
     ['Ruilen', 'In je eigen beurt kun je een andere speler een ruil voorstellen: plekken en geld. De ander zegt ja of nee. Plekken in een kleur waar ' + up + 's hangen kun je niet ruilen.'],
     ['Rood staan', 'Sta je onder nul, dan moet je eerst ' + up + 's of plekken verkopen (je krijgt ' + (verkoopDeel({ gebeurtenis: null }) === .5 ? 'de helft van de prijs' : 'geld') + ' terug) of ruilen. Lukt dat niet, dan ben je failliet: ' + (nieuw ? 'je plekken gaan naar de speler aan wie je moest betalen (of komen weer vrij). ' + (rondes > 0 ? 'Je ligt er niet uit: je begint opnieuw met ' + geld(instelling('doorstart', 300)) + '.' : 'Je kijkt daarna verder mee.') : 'je plekken komen weer vrij en je kijkt verder mee.')],
@@ -2433,6 +2443,20 @@ function titels() {
   ['#hTitel', '#lTitel', '#mTitel'].forEach(s => { $(s).textContent = C.titel; });
   $('#hSub').textContent = $('#mSub').textContent = C.ondertitel;
   $('#hSub').textContent += ' · ' + VERSIE;
+  aankleding();
+}
+// De tafelkleur van de editie (style.css: html[data-tafel]) en het welkomstwoord met de foto van de jubilaris.
+function aankleding() {
+  const el = document.documentElement, f = C.feest || {}, woord = String(f.begroeting || '').trim(), foto = String(f.foto || '');
+  el.dataset.tafel = (C.uiterlijk || {}).tafel || 'turkoois';
+  $('meta[name=theme-color]').content = getComputedStyle(el).getPropertyValue('--tafel').trim() || '#0b767d';
+  document.querySelectorAll('[data-groet]').forEach(vak => {
+    vak.textContent = '';      // alles gaat er als tekst of als plaatje in, nooit als html
+    if (foto) { const img = new Image(); img.alt = f.jubilaris ? 'Foto van ' + f.jubilaris : 'Foto van de jubilaris'; img.onerror = () => { img.remove(); vak.classList.add('alleen'); vak.classList.toggle('hidden', !woord); }; img.src = foto; vak.append(img); }
+    if (woord) { const p = document.createElement('p'); p.textContent = woord; p.classList.toggle('lang', woord.length > 130); vak.append(p); }
+    vak.classList.toggle('alleen', !foto || !woord);
+    vak.classList.toggle('hidden', !foto && !woord);
+  });
 }
 // speler neemt de editie van de spelleider over
 function pasToe(cfg) {

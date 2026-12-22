@@ -26,6 +26,14 @@ window.SPEL = {
   upgradeFactor: [2.5, 4.5, 6.5, 9],     // huur x factor bij 1-4 slingers
   specialHuur: [25, 50, 100, 200],     // huur bij 1-4 voertuigen in bezit
 
+  // Aankleding en keuzes. Alles hieronder mag weg blijven; dan is de tafel turkoois en doet alles mee. In de maker kies je dit met knoppen.
+  //   uiterlijk: { tafel: 'turkoois' },      // kleur van de tafel, het hele spel door: turkoois | nachtblauw | bosgroen | pruim
+  //   feest: { jubilaris: 'Ria', begroeting: 'Welkom op het feest van Ria!', foto: '' },      // welkomstwoord (tot 240 tekens) en foto (als data:image/...) op het begin- en wachtscherm
+  //   minispellen: ['quiz', 'kaarsjes', 'stop', 'onthoud', 'ballon'],      // alleen deze minispelen doen mee; leeg = allemaal
+  //   troevenUit: ['graai'],              // deze troeven doen niet mee: stuur, vrijkaart, nogeen, taxi, feest, slinger, losknoop, corvee, graai, uitkoop
+  //   gebeurtenissenUit: ['veildag'],     // deze gebeurtenissen niet: rommelmarkt, openhuis, drukte, veildag, ruilbeurs, jackpot, cadeautjes, rondje, stoelendans, taxatie
+
+  // De zes kleuren. Met naam: 'De jaren tachtig' erbij staat die naam boven de plekken van die kleur (bij Plekken en Bezit).
   groepen: {
     A: { kleur: '#a0dffc', upgrade: 50 },
     B: { kleur: '#66d493', upgrade: 50 },

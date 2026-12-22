@@ -12,9 +12,51 @@ const kloon = o => Array.isArray(o) ? o.map(kloon) : o && typeof o === 'object' 
 const BASIS = kloon(window.SPEL), N = BASIS.vakken.length, STAPELS = ['herinnering', 'verrassing'];
 if (BASIS.veilTijd == null) BASIS.veilTijd = 20;      // staat niet in config.js; het spel rekent dan ook met 20 seconden
 
-// Wat het spel (nog) niet kan, staat op false; onderdelen tonen die knoppen dan niet.
-// Wordt het spel uitgebreid, zet dan hier de bijbehorende vlag aan.
-const KAN = { minispellen: false, troeven: false, gebeurtenissenLos: false, tafel: false, begroeting: false };
+// Wat je los aan en uit kunt zetten, met uitleg in gewone taal. De id's en namen zijn die van regels.js (minispellen: minispel.js);
+// dat bestand kan hier niet geladen worden. Verandert daar een id of een naam, pas hem hier dan ook aan.
+// naam en uitleg mogen een functie zijn: dan lopen het versierwoord, het geldteken en de bedragen mee met het spel.
+const upNaam = e => String(e.upgradeNaam || '').trim() || 'slinger';
+const KEUZES = {
+  minispellen: [
+    { id: 'quiz', ico: '🎤', naam: 'Feestquiz', uitleg: 'Een vraag, en wie het snelst goed tikt krijgt de meeste punten.' },
+    { id: 'kaarsjes', ico: '🎂', naam: 'Kaarsjes uit!', uitleg: 'Tik alle kaarsjes uit. Sommige gaan stiekem weer aan.' },
+    { id: 'stop', ico: '⏰', naam: 'Stop de wijzer', uitleg: 'Stop de wijzer precies op de ster, drie keer en steeds sneller.' },
+    { id: 'onthoud', ico: '🎁', naam: 'Onthoud het feest', uitleg: 'Kijk welke plaatjes oplichten en tik ze in dezelfde volgorde na.' },
+    { id: 'ballon', ico: '🎈', naam: 'Pomp de ballon', uitleg: 'Hoe groter hoe beter, maar knapt hij, dan krijg je niets.' }],
+  troeven: [
+    { id: 'stuur', ico: '🎲', naam: 'Geluksdobbelstenen', uitleg: 'Je kiest zelf hoeveel je straks gooit.' },
+    { id: 'vrijkaart', ico: '🎟️', naam: 'Vrijkaartje', uitleg: 'De eerstvolgende huur hoef je niet te betalen.' },
+    { id: 'nogeen', ico: '🎤', naam: 'Toegift', uitleg: 'Na je worp mag je nog een keer gooien.' },
+    { id: 'taxi', ico: '🚌', naam: 'Partybus', uitleg: 'Na je worp rijd je naar een plek die nog vrij is. Jij kiest welke, en je mag hem kopen.' },
+    { id: 'feest', ico: '💃', naam: 'Feest bij jou thuis', uitleg: 'Tot je weer aan de beurt bent, krijg je dubbele huur.' },
+    { id: 'slinger', ico: '🎏', naam: e => `Gratis ${upNaam(e)}`, uitleg: e => `Je hangt gratis een ${upNaam(e)} op bij een van je plekken.` },
+    { id: 'losknoop', plaag: true, ico: '🛠️', naam: 'Losgeknoopt', uitleg: e => `Je haalt een ${upNaam(e)} weg bij een ander.` },
+    { id: 'corvee', plaag: true, ico: '🧽', naam: 'Afwasbriefje', uitleg: 'Een ander moet een beurt afwassen, of betaalt om eronderuit te komen.' },
+    { id: 'graai', plaag: true, ico: '🎭', naam: 'Greep in de tas', uitleg: 'Je pakt een troef van een ander, zonder te zien welke.' },
+    { id: 'uitkoop', plaag: true, ico: '🏆', naam: 'Gouden handdruk', uitleg: 'Je koopt een plek van een ander, ook als die niet wil. Wat dat kost, stel je hieronder in.' }],
+  gebeurtenissen: [
+    { id: 'rommelmarkt', ico: '🎟️', naam: 'Rommelmarkt', uitleg: e => `Vrije plekken en ${upNaam(e)}s kosten deze ronde de helft.` },
+    { id: 'openhuis', ico: '🏠', naam: 'Open huis', uitleg: e => `Niemand betaalt huur: gast en eigenaar krijgen allebei ${e.munt}50.` },
+    { id: 'drukte', ico: '🎶', naam: 'Volle bak', uitleg: 'Alle huur is deze ronde dubbel.' },
+    { id: 'veildag', ico: '🔨', naam: 'Veilingdag', uitleg: 'Elke vrije plek waar iemand op komt, wordt meteen geveild.' },
+    { id: 'ruilbeurs', ico: '📦', naam: 'Ruilbeurs', uitleg: e => `Wie het eerst samen ruilt, krijgt allebei ${e.munt}100.` },
+    { id: 'jackpot', ico: '💰', naam: 'Jackpot', uitleg: e => `Er komt ${e.munt}100 bij in de cadeaupot, en wie dubbel gooit wint de hele pot.` },
+    { id: 'cadeautjes', ico: '🎁', naam: 'Cadeauregen', uitleg: 'Iedereen krijgt meteen een troef.' },
+    { id: 'rondje', ico: '🥂', naam: 'Rondje van de rijkste', uitleg: e => `Wie het meeste waard is, geeft alle anderen ${e.munt}100.` },
+    { id: 'stoelendans', ico: '🪑', naam: 'Stoelendans', uitleg: 'Alle pionnen schuiven door: je staat ineens op de plek van een ander.' },
+    { id: 'taxatie', ico: '🔑', naam: 'Taxatiedag', uitleg: e => `De bank betaalt de volle prijs voor plekken en ${upNaam(e)}s die je verkoopt.` }]
+};
+const KEUZEVELD = { minispellen: ['minispellen', false], troeven: ['troevenUit', true], gebeurtenissen: ['gebeurtenissenUit', true] };      // [veld, true = in het veld staat wat UIT is]
+// welke id's doen er mee? Een ontbrekend of leeg veld betekent: alles
+function keuzeAan(soort, e = E) {
+  const [k, uit] = KEUZEVELD[soort], alle = KEUZES[soort].map(x => x.id), l = Array.isArray(e[k]) ? e[k] : [];
+  return !l.length ? alle : alle.filter(id => l.includes(id) !== uit);
+}
+// schrijft de keuze weg; staat alles aan, dan verdwijnt het veld (dat is de standaard)
+function zetKeuze(soort, aan, e = E) {
+  const [k, uit] = KEUZEVELD[soort], alle = KEUZES[soort].map(x => x.id), l = alle.filter(id => aan.includes(id) !== uit);
+  if (alle.every(id => aan.includes(id)) || !l.length) delete e[k]; else e[k] = l;
+}
 
 // Plaatjes die het spel kent (zelfde lijst als in game.js) en hoe ze in de kiezer heten
 const BEELD = { '🚀': 'start', '🪜': 'zolder', '📸': 'herinnering', '🔧': 'garage', '🗄️': 'kantoortje', '🚲': 'bakfiets', '☕': 'koffie', '🥪': 'kantine',
@@ -42,20 +84,30 @@ const MAX = { titel: 40, ondertitel: 60, munt: 3, upgradeNaam: 16, vakNaam: 28, 
 
 // ---------------------------------------------------------------- beginspel per gelegenheid
 // Alleen namen en plaatjes van plekken; alles wat hier niet staat, komt uit config.js.
+const jaarTekst = j => String(j).replace('.', ',');
 const GELEGENHEDEN = {
-  werk: { naam: 'Werkjubileum', ico: '🌟', jaren: 'Hoeveel jaar in dienst?', onder: j => j ? `${j} jaar bij de zaak!` : 'Een jubileum om te vieren!', vakken: {} },
-  huwelijk: { naam: 'Huwelijksfeest', ico: '❤️', jaren: 'Hoeveel jaar getrouwd?', onder: j => j ? `${j} jaar getrouwd!` : 'Een feest vol liefde!', vakken: {
+  werk: { naam: 'Werkjubileum', ico: '🌟', jaren: 'Hoeveel jaar in dienst?', wie: 'de jubilaris', vb: 25, onder: j => j ? `${jaarTekst(j)} jaar bij de zaak!` : 'Een jubileum om te vieren!', vakken: {} },
+  huwelijk: { naam: 'Huwelijksfeest', ico: '❤️', jaren: 'Hoeveel jaar getrouwd?', wie: 'het bruidspaar', titel: 'Het Trouwspel', vb: 12.5, onder: j => j ? `${jaarTekst(j)} jaar getrouwd!` : 'Een feest vol liefde!', vakken: {
     1: ['De Eerste Ontmoeting', '❤️', 'Ontmoeting'], 3: ['Het Afspraakje', '☕'], 4: ['De Dansavond', '🎶'], 6: ['Het Eerste Huisje', '🏠'], 7: ['De Keukentafel', '🥪'], 9: ['Het Balkon', '⛱️'],
     10: ['De Kluszolder', '🪜'], 12: ['De Schuur', '🛠️'], 14: ['De Garage', '🔧'], 17: ['Het Gemeentehuis', '🪑'], 19: ['De Fotomuur', '📸'], 20: ['De Hobbykamer', '🎨'],
     22: ['De Achtertuin', '🌿'], 23: ['De Camping', '🎪'], 25: ['De Sterrennacht', '🔭'], 31: ['De Feestlocatie', '🏆'] } },
-  verjaardag: { naam: 'Verjaardag', ico: '🎂', jaren: 'Hoe oud wordt de jarige?', onder: j => j ? `${j} jaar jong!` : 'Lang zal je leven!', vakken: {
+  verjaardag: { naam: 'Verjaardag', ico: '🎂', jaren: 'Hoe oud wordt de jarige?', wie: 'de jarige', titel: 'Het Verjaardagsspel', vb: 60, onder: j => j ? `${jaarTekst(j)} jaar jong!` : 'Lang zal je leven!', vakken: {
     1: ['Het Geboortehuis', '🏠'], 3: ['De Speelzolder', '🪜'], 4: ['Het Schoolplein', '🎲'], 6: ['De Snackbar', '🌭'], 7: ['De Koffiehoek', '☕'], 10: ['De Fietsenschuur', '🔧'],
     12: ['De Klushoek', '🛠️'], 14: ['De Kledingkast', '✨'], 17: ['De Keukentafel', '🪑'], 19: ['De Leeshoek', '📚'], 20: ['De Hobbykamer', '🎨'], 22: ['De Achtertuin', '🌿'], 23: ['De Camping', '🎪'],
     27: ['Het Podium', '🎤'], 29: ['De Dansvloer', '💃'], 31: ['Het Feestplein', '🏆'] } },
-  pensioen: { naam: 'Pensioen', ico: '⏰', jaren: 'Hoeveel jaar gewerkt?', onder: j => j ? `Na ${j} jaar welverdiend!` : 'Welverdiend genieten!', vakken: {
+  pensioen: { naam: 'Pensioen', ico: '⏰', jaren: 'Hoeveel jaar gewerkt?', wie: 'de pensionado', titel: 'Het Pensioenspel', vb: 40, onder: j => j ? `Na ${jaarTekst(j)} jaar welverdiend!` : 'Welverdiend genieten!', vakken: {
     1: ['De Eerste Werkdag', '⏰'], 22: ['De Moestuin', '🌿'], 23: ['De Camperplek', '🎪'], 29: ['De Dansles', '💃'], 31: ['Het Vrijheidsplein', '🏆'] } },
-  anders: { naam: 'Iets anders', ico: '🎉', jaren: '', onder: () => 'Een feest om te onthouden!', vakken: {} }
+  anders: { naam: 'Iets anders', ico: '🎉', jaren: '', wie: 'de hoofdpersoon', titel: 'Het Feestspel', onder: () => 'Een feest om te onthouden!', vakken: {} }
 };
+// standaardkaarten die niet bij elke gelegenheid passen: [uit config.js, wat er dan komt te staan]
+const KAART_ANDERS = {
+  huwelijk: [['Een oud-collega belt', 'Een oude vriend belt'], ['Jubileumbonus!', 'Er zit een envelop tussen de cadeaus!']],
+  verjaardag: [['Een oud-collega belt', 'Een oude vriend belt'], ['Jubileumbonus!', 'Verjaardagsgeld!']],
+  pensioen: [['Jubileumbonus!', 'Afscheidsbonus!']],
+  anders: [['Een oud-collega belt', 'Een oude vriend belt'], ['Jubileumbonus!', 'Een meevaller!']]
+};
+// en quizvragen die over een huwelijk gaan (de antwoorden kloppen bij allebei)
+const VRAAG_ANDERS = [['Hoeveel jaar getrouwd ben je bij een zilveren bruiloft?', 'Na hoeveel jaar vier je een zilveren jubileum?'], ['Welk jubileum vier je na 60 jaar huwelijk?', 'Welk jubileum hoort bij 60 jaar?']];
 const cacheStd = {};
 // het spel zoals iemand het krijgt voor deze gelegenheid: hiermee vergelijken we wat al "van jou" is
 function standaard(gel) {
@@ -63,11 +115,12 @@ function standaard(gel) {
   if (cacheStd[gel]) return cacheStd[gel];
   const o = kloon(BASIS);
   Object.entries(GELEGENHEDEN[gel].vakken).forEach(([i, [naam, ico, kort]]) => { Object.assign(o.vakken[i], { naam, ico }); if (kort) o.vakken[i].kort = kort; });
-  if (gel === 'huwelijk' || gel === 'verjaardag') o.kaarten.herinnering.forEach(k => { k.tekst = k.tekst.replace('Een oud-collega belt', 'Een oude vriend belt'); });
-  o.feest = { gelegenheid: gel };
+  STAPELS.forEach(s => o.kaarten[s].forEach(k => (KAART_ANDERS[gel] || []).forEach(([a, b]) => { k.tekst = k.tekst.replace(a, b); })));
+  if (gel !== 'huwelijk') (o.quiz || []).forEach(q => VRAAG_ANDERS.forEach(([a, b]) => { if (q.vraag === a) q.vraag = b; }));
+  o.feest = { gelegenheid: gel }; o.ondertitel = ondertitelVoor(o.feest); o.titel = titelVoor(o.feest);
   return cacheStd[gel] = controleer(o, false).editie;
 }
-function titelVoor(f) { const n = String(f.jubilaris || '').trim(); return !n ? BASIS.titel : (/ (en|&|\+) /i.test(n) || n.length > 24 ? `Het spel van ${n}` : `Het ${n}-spel`).slice(0, MAX.titel); }
+function titelVoor(f) { const n = String(f.jubilaris || '').trim(); return !n ? (GELEGENHEDEN[f.gelegenheid] || GELEGENHEDEN.anders).titel || BASIS.titel : (/ /.test(n) || n.length > 24 ? `Het spel van ${n}` : `Het ${n}-spel`).slice(0, MAX.titel); }
 const ondertitelVoor = f => (GELEGENHEDEN[f.gelegenheid] || GELEGENHEDEN.anders).onder(f.jaren || 0).slice(0, MAX.ondertitel);
 
 // ---------------------------------------------------------------- controleren: maakt van oude of onbekende invoer een nette editie
@@ -91,13 +144,16 @@ function controleer(o, streng) {
   const f = obj(o.feest), u = obj(o.uiterlijk), org = obj(o.organisator);
   e.feest = { jubilaris: tekst(f.jubilaris, MAX.jubilaris, '', 'De naam van de jubilaris'), gelegenheid: GELEGENHEDEN[f.gelegenheid] ? f.gelegenheid : 'anders', jaren: getal(f.jaren, 0, 'Het aantal jaren', G(0, 150, 0.5)),
     datum: /^\d{4}-\d\d-\d\d$/.test(f.datum) ? f.datum : '', begroeting: tekst(f.begroeting, MAX.begroeting, '', 'De begroeting'), foto: foto(f.foto, 'De foto van de jubilaris') };
+  // "25 jaar samen!" uit config.js is alleen een invulling: hoort er een andere gelegenheid bij, dan komt daar de passende regel
+  if (GELEGENHEDEN[f.gelegenheid] && (o.ondertitel == null || (o.vorm !== VORM && e.ondertitel === BASIS.ondertitel && f.gelegenheid !== 'huwelijk'))) e.ondertitel = ondertitelVoor(e.feest);
   const woord = (x, std) => typeof x === 'string' && x !== 'undefined' && /^[a-z]{1,20}$/.test(x) ? x : std;
-  e.uiterlijk = { palet: woord(u.palet, 'tuinfeest'), tafel: woord(u.tafel, 'turkoois') };
+  e.uiterlijk = { palet: woord(u.palet, 'tuinfeest'), tafel: ['turkoois', 'nachtblauw', 'bosgroen', 'pruim'].includes(u.tafel) ? u.tafel : 'turkoois' };
   e.organisator = { whatsapp: tekst(org.whatsapp, 20, '', 'Het WhatsApp-nummer').replace(/\D/g, ''), email: tekst(org.email, 80, '', 'Het e-mailadres').trim() };
   GETALLEN.forEach(k => { e[k] = getal(o[k], BASIS[k], `Het getal "${k}"`, GRENZEN[k]); });
   e.gebeurtenissen = o.gebeurtenissen == null ? BASIS.gebeurtenissen !== false : o.gebeurtenissen !== false;
   Object.entries(RIJEN).forEach(([k, n]) => { const r = Array.isArray(o[k]) ? o[k] : BASIS[k]; e[k] = Array.from({ length: n }, (_, i) => getal(r[i], BASIS[k][i], `Het getal "${k}"`, GRENZEN[k])); });
-  ['minispellen', 'troevenUit', 'gebeurtenissenUit'].forEach(k => { if (Array.isArray(o[k])) e[k] = o[k].filter(x => typeof x === 'string' && /^\w{1,20}$/.test(x)).slice(0, 30); });
+  Object.keys(KEUZES).forEach(s => { if (Array.isArray(o[KEUZEVELD[s][0]])) zetKeuze(s, keuzeAan(s, o), e); });
+  if (!keuzeAan('gebeurtenissen', e).length) { e.gebeurtenissen = false; delete e.gebeurtenissenUit; }
   e.groepen = {};
   Object.entries(BASIS.groepen).forEach(([k, b]) => { const g = obj(obj(o.groepen)[k]); e.groepen[k] = { kleur: /^#[0-9a-fA-F]{6}$/.test(g.kleur) ? g.kleur : b.kleur, upgrade: getal(g.upgrade, b.upgrade, 'De slingerprijs', GRENZEN.upgrade), naam: tekst(g.naam, MAX.groepNaam, b.naam || '', 'De naam van een kleur') }; });
 
@@ -157,7 +213,7 @@ function laad() {
   W = Object.assign(nieuwWerk(), w && typeof w === 'object' && !Array.isArray(w) ? w : {});
   if (!Array.isArray(W.inzendingen)) W.inzendingen = [];
   ['klaar', 'halve'].forEach(k => { if (!W[k] || typeof W[k] !== 'object') W[k] = {}; });
-  const r = o ? controleer(Object.assign(kloon(BASIS), o), false) : null;
+  const r = o ? controleer(Object.assign(kloon(BASIS), { ondertitel: null }, o), false) : null;
   if (ruw && !(r && r.editie)) { try { localStorage.setItem('jubEditieKapot', ruw); } catch (e) {} if (!laadmelding) laadmelding = 'Je bewaarde spel past niet meer bij dit spel. We hebben een kopie apart gezet en beginnen met het standaardspel.'; }
   E = r && r.editie ? r.editie : kloon(standaard('anders'));
   W.gestart = !!(r && r.editie);                             // al een spel (ook uit de vorige maker): geen startvragen
@@ -269,10 +325,16 @@ function h(soort, attrs, ...kids) {
   return el;
 }
 let teller = 0; const uniek = v => v + (++teller);
-function pl(e, naam) { const b = BEELD[e]; return b ? h('img.pl', { src: 'img/vak/' + b + '.webp', alt: naam || '', draggable: 'false', loading: 'lazy' }) : h('span.pl.emoji', { 'aria-hidden': naam ? null : 'true' }, e || ''); }
+function pl(e, naam) {
+  const b = BEELD[e], los = () => h('span.pl.emoji', { 'aria-hidden': naam ? null : 'true' }, e || ''); if (!b) return los();
+  // lukt laden niet, dan nog een keer proberen en anders de emoji zelf laten zien
+  let nog = 1; const src = 'img/vak/' + b + '.webp';
+  const i = h('img.pl', { src, alt: naam || '', draggable: 'false', loading: 'lazy', onerror: () => { if (nog-- > 0) setTimeout(() => { i.src = src + '?2'; }, 800); else i.replaceWith(los()); } });
+  return i;
+}
 // kleine lijntekeningen voor knoppen
 const LIJN = { terug: 'M15 5l-7 7 7 7', verder: 'M9 5l7 7-7 7', ongedaan: 'M9 6L4 11l5 5M4.500 11H14a5.500 5.500 0 0 1 0 11h-2', opnieuw: 'M15 6l5 5-5 5M19.500 11H10a5.500 5.500 0 0 0 0 11h2', oog: 'M2 12s3.600-6.500 10-6.500S22 12 22 12s-3.600 6.500-10 6.500S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
-  kruis: 'M6 6l12 12M18 6L6 18', vink: 'M5 12.500l4.500 4.500L19 7.500', let: 'M12 6v7M12 17v.5', greep: 'M5 9h14M5 15h14', min: 'M6 12h12', plus: 'M6 12h12M12 6v12', op: 'M6 14l6-6 6 6', neer: 'M6 10l6 6 6-6' };
+  kruis: 'M6 6l12 12M18 6L6 18', vink: 'M5 12.500l4.500 4.500L19 7.500', let: 'M12 3.500v11M12 19.700v.6', greep: 'M5 9h14M5 15h14', min: 'M6 12h12', plus: 'M6 12h12M12 6v12', op: 'M6 14l6-6 6 6', neer: 'M6 10l6 6 6-6' };
 function lijn(n) { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', 'lijn'); s.setAttribute('aria-hidden', 'true'); const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', LIJN[n] || ''); s.append(p); return s; }
 const uitleg = (...t) => h('p.uitleg', ...t);
 const blok = (kop, onder, ...kids) => h('section.blok', kop ? h('h2', kop) : null, onder ? uitleg(onder) : null, ...kids);
@@ -325,15 +387,15 @@ const veld = {
       s.addEventListener('change', () => kies(o.opties[+s.value].waarde));
       const el = omhulsel(o, id, s); el.invoer = s; return el;
     }
-    const f = h('fieldset.veld.keuze.keuze-' + (o.vorm === 'blokjes' ? 'blokjes' : 'lijst'), o.label ? h('legend', o.label) : null, o.hulp ? h('div.veld-hulp', o.hulp) : null,
-      h('div.opties', o.opties.map((x, n) => h('label.optie', h('input', { type: 'radio', name: id, checked: x.waarde === nu, 'data-pad': o.pad ? o.pad + '#' + n : null, onchange: () => kies(x.waarde) }),
+    const f = h('fieldset.veld.keuze.keuze-' + (o.vorm === 'blokjes' ? 'blokjes' : 'lijst'), { 'aria-label': o.label ? null : o.naam }, o.label ? h('legend', o.label) : null, o.hulp ? h('div.veld-hulp', o.hulp) : null,
+      h('div.opties', { klas: o.klas || '' }, o.opties.map((x, n) => h('label.optie', h('input', { type: 'radio', name: id, checked: x.waarde === nu, 'data-pad': o.pad ? o.pad + '#' + n : null, onchange: () => kies(x.waarde) }),
         x.el || (x.ico ? pl(x.ico) : null), h('span.optie-t', h('b', x.titel), x.uitleg ? h('small', x.uitleg) : null)))));
     return f;
   },
   schakel(o) {
     const b = bron(o), id = uniek('v');
-    const i = h('input.schuif', { id, type: 'checkbox', role: 'switch', checked: !!b.lees(), 'data-pad': o.pad, onchange: () => { b.schrijf(i.checked); if (o.na) o.na(i.checked); } });
-    return h('div.veld', h('label.schakel', { htmlFor: id }, h('span.optie-t', h('b', o.label), o.uitleg ? h('small', o.uitleg) : null), i));
+    const i = h('input.schuif', { id, type: 'checkbox', role: 'switch', checked: !!b.lees(), disabled: !!o.vast, 'data-pad': o.pad || o.merk, onchange: () => { b.schrijf(i.checked); if (o.na) o.na(i.checked); } });
+    return h('div.veld', h('label.schakel', { htmlFor: id, klas: o.vast ? 'vast' : '' }, o.ico ? pl(o.ico) : null, h('span.optie-t', h('b', o.label), o.uitleg ? h('small', o.uitleg) : null), i));
   },
   beeld(o) {
     const b = bron(o), k = h('button.beeldknop', { type: 'button', 'data-pad': o.pad, 'aria-label': (o.label || 'Plaatje') + ' kiezen', onclick: async () => { const e = await kiesBeeld(b.lees()); if (!e) return; b.schrijf(e); vul(); if (o.na) o.na(e); } });
@@ -437,6 +499,8 @@ function melding(t, o = {}) {
   m.replaceChildren(h('div.melding.m-' + (o.soort || 'goed'), h('span', t), o.knop ? h('button', { type: 'button', onclick: () => { melding(''); o.doe && o.doe(); } }, o.knop) : null));
   tMeld = setTimeout(() => melding(''), o.knop ? 6500 : o.soort === 'fout' ? 8000 : 4000);
 }
+// wie verder gaat, heeft de melding gezien (ongedaan maken kan altijd nog bovenin)
+document.addEventListener('click', e => { if (Date.now() - meldOp > 1500 && !(e.target.closest && e.target.closest('#melding')) && $('#melding').firstChild) melding(''); }, true);
 async function kopieer(t, goed = 'Gekopieerd.') {
   let ok = false;
   try { await navigator.clipboard.writeText(t); ok = true; }
@@ -448,7 +512,8 @@ const cssAl = {};
 function css(naam, t) { if (!cssAl[naam]) { cssAl[naam] = h('style', { 'data-van': naam }); document.head.append(cssAl[naam]); } cssAl[naam].textContent = t; }
 const geld = n => (n < 0 ? '-' : '') + E.munt + Math.abs(n);
 const kortNaam = v => String(v.kort || String(v.naam).replace(/^(De|Het|Een) /, ''));      // zelfde regel als in het spel
-const naamJub = () => String(E.feest.jubilaris).trim() || 'de jubilaris';
+const naamJub = () => String(E.feest.jubilaris).trim() || (GELEGENHEDEN[E.feest.gelegenheid] || GELEGENHEDEN.anders).wie;
+const metMeer = () => / (en|&|\+) |, /i.test(String(E.feest.jubilaris).trim());      // "Ria en Jan": dan is het "nemen", niet "neemt"
 function tegel(v, e = E) {
   const nm = kortNaam(v) || '?', lang = Math.max(...nm.split(/[ -]/).map(w => w.length)) > 11, g = v.groep && e.groepen[v.groep];
   return h('div.tegel', { style: { '--g': g ? g.kleur : '#d5e6e4' }, klas: v.groep ? '' : 'zonder' }, h('i'), h('div', pl(v.ico), h('span.t-nm' + (lang ? '.lang' : ''), nm), v.prijs ? h('span.t-pr', e.munt + v.prijs) : null));
@@ -596,7 +661,7 @@ const start = { jubilaris: '', gelegenheid: '', jaren: '' };
 function tekenStart() {
   const klaar = h('div.start-vb'), jaren = h('div');
   const toon = () => { const f = Object.assign({}, start, { jaren: +start.jaren || 0 }); klaar.replaceChildren(h('small', 'Zo gaat je spel heten'), h('b', titelVoor(f)), h('span', ondertitelVoor(f))); };
-  const toonJaren = () => { const g = GELEGENHEDEN[start.gelegenheid]; jaren.replaceChildren(g && g.jaren ? veld.tekst({ label: g.jaren, hulp: 'Mag je leeg laten.', max: 5, voorbeeld: start.gelegenheid === 'verjaardag' ? 'Bijv. 60' : 'Bijv. 25', waarde: start.jaren, zet: v => { start.jaren = v.replace(',', '.'); toon(); }, controle: v => v.trim() && !(+v.replace(',', '.') > 0 && +v.replace(',', '.') <= 150) ? 'Vul een getal in, bijvoorbeeld 25.' : '' }) : ''); };
+  const toonJaren = () => { const g = GELEGENHEDEN[start.gelegenheid]; jaren.replaceChildren(g && g.jaren ? veld.tekst({ label: g.jaren, hulp: 'Mag je leeg laten.', max: 5, voorbeeld: 'Bijv. ' + jaarTekst(g.vb), waarde: start.jaren, zet: v => { start.jaren = v.replace(',', '.'); toon(); }, controle: v => v.trim() && !(+v.replace(',', '.') > 0 && +v.replace(',', '.') <= 150) ? 'Vul een getal in, bijvoorbeeld 25.' : '' }) : ''); };
   const gel = veld.keuze({ label: 'Wat vieren jullie?', vorm: 'blokjes', waarde: start.gelegenheid, zet: v => { start.gelegenheid = v; toonJaren(); toon(); }, opties: Object.entries(GELEGENHEDEN).map(([waarde, g]) => ({ waarde, titel: g.naam, ico: g.ico })) });
   toonJaren(); toon();
   return h('div.startblad', h('header.kop', h('h1#kop', { tabindex: '-1' }, 'Maak je eigen feestspel'), h('p', 'Drie korte vragen en je hebt een spel dat je meteen kunt spelen. Daarna maak je het zo persoonlijk als je wilt.')),
@@ -633,7 +698,7 @@ function begint() {
   route = leesRoute(); toonAlles();
   if (laadmelding) melding(laadmelding, { soort: 'fout' });
 }
-const M = { onderdeel, start: begint, api, h, pl, lijn, esc, blok, uitklap, rij, uitleg, let_, knop, veld, lijst, tabs, venster, vraag, melding, kiesBeeld, kiesFoto, verklein, kopieer, css, geld, kortNaam, naam: naamJub, tegel, chip, meter, puntenLijst,
-  controleer, speelversie, bewaar, standaard, openEditie, opnieuwBeginnen, titelVoor, ondertitelVoor, stand, kloon, BASIS, BEELD, BEELDNAAM, GRENZEN, GELEGENHEDEN, KAN, MAX, ANIMS, SOORT, get editie() { return E; }, get werk() { return W; } };
+const M = { onderdeel, start: begint, api, h, pl, lijn, esc, blok, uitklap, rij, uitleg, let_, knop, veld, lijst, tabs, venster, vraag, melding, kiesBeeld, kiesFoto, verklein, kopieer, css, geld, kortNaam, naam: naamJub, meer: metMeer, upNaam, tegel, KEUZES, keuzeAan, zetKeuze, chip, meter, puntenLijst,
+  controleer, speelversie, bewaar, standaard, openEditie, opnieuwBeginnen, titelVoor, ondertitelVoor, stand, kloon, BASIS, BEELD, BEELDNAAM, GRENZEN, GELEGENHEDEN, MAX, ANIMS, SOORT, get editie() { return E; }, get werk() { return W; } };
 return M;
 })();

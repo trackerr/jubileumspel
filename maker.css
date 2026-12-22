@@ -93,7 +93,7 @@ select{appearance:none;-webkit-appearance:none;padding-right:2.6em;background:va
 .getal-in:focus-within{border-color:var(--inkt);box-shadow:0 0 0 3px var(--letop)}
 .getal-in span{color:var(--inkt-zacht);flex:none}
 .optie-t{display:grid;gap:.1rem;min-width:0}
-.optie-t small,.l-tekst small,.o-tekst small{color:var(--inkt-zacht);line-height:1.35}
+.optie-t small,.l-tekst small,.o-tekst small{color:var(--inkt-zacht);line-height:1.35;font-weight:500}
 .opties{display:grid;gap:.5rem}
 .optie{position:relative;display:flex;align-items:center;gap:.7rem;min-height:52px;padding:.6rem .8rem;border-radius:var(--r-m);background:var(--wit);box-shadow:inset 0 0 0 2px var(--papier-3);cursor:pointer}
 .optie:hover{box-shadow:inset 0 0 0 2px #a89a7e}
@@ -108,6 +108,8 @@ select{appearance:none;-webkit-appearance:none;padding-right:2.6em;background:va
 .keuze-blokjes .optie input{position:absolute;left:8px;top:8px}
 .keuze-blokjes .optie .pl{width:2.6rem;height:2.6rem}
 .schakel{display:flex;align-items:center;justify-content:space-between;gap:1rem;min-height:48px;cursor:pointer}
+.schakel .optie-t{flex:1}.schakel .pl{width:2.2rem;height:2.2rem;font-size:1.4rem}.schakel:has(.pl){gap:.8rem}
+.schakel.vast{cursor:default}.schakel.vast .pl,.schakel.vast .schuif{opacity:.45}
 .schuif{appearance:none;-webkit-appearance:none;flex:none;margin:0;width:56px;height:32px;border-radius:99px;background:#857a63;position:relative;cursor:pointer;transition:background-color .15s}
 .schuif::after{content:"";position:absolute;left:4px;top:4px;width:24px;height:24px;border-radius:50%;background:#fff;transition:transform .15s}
 .schuif:checked{background:var(--goed-diep)}.schuif:checked::after{transform:translateX(24px)}
@@ -204,12 +206,14 @@ button.l-hoofd:hover{background:var(--papier)}
 .onder-m{display:flex;align-items:center;gap:.4rem}.onder-m .meter{flex:1;height:8px}
 .onder-v{flex:1;min-width:0;justify-content:space-between;text-align:left;padding:.4em .8em;min-height:52px}
 .onder-v>span{display:grid;min-width:0;line-height:1.25}
-.onder-v b{font-size:.92rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.onder-v small{font-weight:600;font-size:.8rem}
+.onder-v b{font-size:.9rem;line-height:1.2;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2}
+.onder-v small{font-weight:600;font-size:.8rem;line-height:1.2}
 .op-overzicht #onder{display:none}
 .op-overzicht #midden{padding-bottom:calc(2rem + var(--b-o))}
-/* ruimte onderaan, zodat je onder een melding uit kunt scrollen */
-.met-melding #midden{padding-bottom:calc(200px + var(--b-o))!important}
+/* een melding ligt op de telefoon op de plek van de onderbalk, dus nooit over een knop van de bladzijde zelf;
+   op het overzicht is er geen onderbalk en komt er even ruimte onder de bladzijde */
+.met-melding #onder>*{visibility:hidden}
+.met-melding.op-overzicht #midden{padding-bottom:calc(112px + var(--b-o))}
 /* met het toetsenbord open is elke regel hoogte kostbaar */
 @media (max-width:999px) and (max-height:480px){#onder{display:none}}
 
@@ -218,6 +222,7 @@ button.l-hoofd:hover{background:var(--papier)}
 .venster[open]{display:flex;animation:op .2s ease-out}
 .venster::backdrop{background:#06373db8}
 @keyframes op{from{transform:translateY(30px);opacity:0}}
+@keyframes neer{from{transform:translateY(-20px);opacity:0}}
 .venster-kop{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:.6rem .6rem .3rem 1.1rem}
 .venster-in{padding:.4rem 1.1rem 1.2rem;overflow:auto;flex:1;overscroll-behavior:contain}
 .venster-voet{display:flex;gap:.6rem;padding:.7rem 1.1rem calc(.9rem + var(--b-o));border-top:2px solid var(--papier-2)}
@@ -229,10 +234,10 @@ button.l-hoofd:hover{background:var(--papier)}
 .kiezer button:hover{background:var(--papier-2)}
 .kiezer [aria-pressed=true]{box-shadow:inset 0 0 0 3px var(--inkt);background:var(--letop-licht)}
 .emoji-rij{display:flex;gap:.6rem}.emoji-rij input{max-width:90px;text-align:center;font-size:1.4rem}
-#melding{position:fixed;z-index:30;left:0;right:0;bottom:calc(84px + var(--b-o));display:grid;place-items:center;padding-inline:.8rem;pointer-events:none}
-.melding{pointer-events:auto;display:flex;align-items:center;gap:.8rem;background:var(--inkt);color:#fff;border-radius:var(--r-m);padding:.7rem 1rem;font-weight:600;box-shadow:var(--schaduw-2);max-width:520px;animation:op .2s ease-out}
+#melding{position:fixed;z-index:30;left:0;right:0;bottom:calc(.4rem + var(--b-o));display:grid;place-items:center;padding-inline:.6rem;pointer-events:none}
+.melding{pointer-events:auto;display:flex;align-items:center;gap:.8rem;background:var(--inkt);color:#fff;border-radius:var(--r-m);padding:.35rem 1rem;min-height:56px;line-height:1.3;font-weight:600;box-shadow:var(--schaduw-2);max-width:560px;animation:op .2s ease-out}
 .melding.m-fout{background:#8d1c12}
-.melding button{border:0;background:none;color:var(--letop);font-weight:800;min-height:44px;padding:0 .4em;text-decoration:underline;text-underline-offset:4px}
+.melding button{white-space:nowrap;border:0;background:none;color:var(--letop);font-weight:800;min-height:44px;padding:0 .4em;text-decoration:underline;text-underline-offset:4px}
 .melding :focus-visible{outline-color:#fff}
 
 /* ---- een vak zoals op het bord ---- */
@@ -275,7 +280,9 @@ button.l-hoofd:hover{background:var(--papier)}
   .kop-terug{display:inline-flex;align-items:center;gap:.3em;font-weight:700;text-decoration:none;color:var(--inkt-zacht);min-height:44px;margin-left:-.3em;justify-self:start}
   .kop-terug:hover{text-decoration:underline}
   .met-voorbeeld #voorbeeld{display:block;grid-column:3;grid-row:2;position:sticky;top:56px;height:calc(100vh - 56px);overflow:auto;padding:1.6rem 1.3rem;border-left:2px solid var(--papier-2);background:#fcf3e0}
-  #melding{bottom:1.4rem;left:256px}
+  /* op de laptop is er plek in de bovenbalk, vlak bij de knop Ongedaan maken: daar ligt de melding nergens overheen */
+  #melding{bottom:auto;top:4px;left:calc(256px + 1rem);right:210px;place-items:start}
+  .melding{min-height:48px;max-width:720px;padding-block:.1rem;animation-name:neer}
   .start #melding{left:0}
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}

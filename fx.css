@@ -215,6 +215,9 @@ body.tv .lint small{font-size:clamp(1.2rem,2vw,2.4rem)}
 /* klein scherm: het lint iets lager van hoogte */
 @media (max-height:640px){.lint{padding-block:.55rem .6rem}.lint b{font-size:1.4rem}.lico,.lico .tk{width:42px;height:42px}.krijg .kaartje-troef{width:96px;height:126px;font-size:3rem}}
 
+/* het kleed onder een minispel krijgt de tint van de gekozen tafel (minispel.css heeft daar de turkooise vast staan) */
+.ms::before{background:radial-gradient(circle at 50% 0,var(--papier) 0 13px,#0000 13.5px) 0 0/34px 15px repeat-x,repeating-linear-gradient(90deg,var(--tafel-diep) 0 34px,var(--tafel-midden) 34px 68px)}
+
 /* ============================== minder beweging ============================== */
 /* style.css zet alle animatie uit; hier alleen wat dan stilstaand nog duidelijk moet zijn */
 @media (prefers-reduced-motion:reduce){
