@@ -10,15 +10,20 @@ window.SPEL = {
   startGeld: 1500,
   salaris: 200,
   maxRondes: 12,       // standaard aantal rondes; daarna wint de rijkste. 0 = doorspelen tot er een speler over is
-  finaleHuur: 2,       // in de laatste ronde telt alle huur zoveel keer
-  duurderPer: 10,      // zonder rondelimiet: elke zoveel rondes komt er een keer de huur bij (0 = uit)
+  finaleHuur: 3,       // in de laatste ronde telt alle huur zoveel keer
+  duurderPer: 8,       // zonder rondelimiet: elke zoveel rondes wordt de huur hoger: 2, 4, 7, 11... keer (0 = uit)
   doorstart: 300,      // wie failliet gaat in een spel met rondelimiet, begint opnieuw met dit bedrag
-  steun: 100,          // extra bij Start voor de speler die het minst waard is (0 = uit)
+  steun: 200,          // extra bij Start voor de speler die het minst waard is (0 = uit)
   afkoop: 50,          // de afwasdienst afkopen kost dit bedrag (gaat in de cadeaupot)
+  potStart: 100,       // zoveel zit er bij de start in de cadeaupot, en opnieuw nadat iemand hem gewonnen heeft
+  gebeurtenissen: true,         // vanaf ronde 2 elke ronde een andere gebeurtenis (false = uit)
+  miniElke: 2,                  // elke zoveel rondes een minispel voor iedereen (0 = uit)
+  miniPrijs: [150, 100, 50],    // prijzen voor de beste scores; alleen de bovenste helft krijgt een prijs, de winnaar ook een troef, de hekkensluiter dubbel
+  uitkoopKeer: 1.5,             // troef Gouden handdruk: zoveel keer de prijs betaal je de eigenaar
   slingerVanaf: 2,     // zoveel plekken van een kleur heb je nodig om slingers op te hangen
   afwasVak: 8,
   upgradeNaam: 'slinger',
-  upgradeFactor: [3, 7, 12, 18],       // huur x factor bij 1-4 slingers
+  upgradeFactor: [2.5, 4.5, 6.5, 9],     // huur x factor bij 1-4 slingers
   specialHuur: [25, 50, 100, 200],     // huur bij 1-4 voertuigen in bezit
 
   groepen: {
@@ -66,8 +71,27 @@ window.SPEL = {
     { type: 'straat', groep: 'F', naam: 'Het Jubileumplein', ico: '🏆', prijs: 400, huur: 60 }
   ],
 
+  // Quizvragen voor het minispel Quiz. Per vraag: vraag, 2 tot 4 opties en goed = het nummer van het goede
+  // antwoord, geteld vanaf 0 (dus 0 is het eerste). Het spel husselt de antwoorden zelf.
+  // Over de jubilaris schrijf je ze net zo; houd de vraag onder de 160 tekens en elk antwoord onder de 60:
+  //   { vraag: 'Waar had Ria haar eerste werkdag?', opties: ['In de kantine', 'In het magazijn', 'Aan de balie'], goed: 1 },
+  //   { vraag: 'Wat neemt Ria altijd mee op vakantie?', opties: ['Haar eigen kussen', 'Een pak hagelslag'], goed: 0 },
+  // Makkelijker gaat het in de maker (maker.html, stap 3). Bij kaarten met 'van' maakt het spel zelf vragen: Wie vertelde dit verhaal?
+  quiz: [
+    { vraag: 'Hoeveel jaar getrouwd ben je bij een zilveren bruiloft?', opties: ['12,5 jaar', '25 jaar', '40 jaar', '50 jaar'], goed: 1 },
+    { vraag: 'Welk jubileum hoort bij 50 jaar?', opties: ['Zilver', 'Goud', 'Diamant', 'Koper'], goed: 1 },
+    { vraag: 'Welk jubileum vier je na 60 jaar huwelijk?', opties: ['Diamant', 'Zilver', 'Koper'], goed: 0 },
+    { vraag: 'Hoeveel jaar is een lustrum?', opties: ['Vier', 'Vijf', 'Tien', 'Vijfentwintig'], goed: 1 },
+    { vraag: 'Uit welk land komt champagne?', opties: ['Italië', 'Spanje', 'Frankrijk', 'België'], goed: 2 },
+    { vraag: 'Wat betekent RSVP op een uitnodiging?', opties: ['Neem iets te eten mee', 'Laat weten of je komt', 'Kom in feestkleding'], goed: 1 },
+    { vraag: 'Welk gas laat een feestballon zweven?', opties: ['Helium', 'Zuurstof', 'Koolzuur', 'Stikstof'], goed: 0 },
+    { vraag: 'Hoeveel maanden zitten er in 12,5 jaar?', opties: ['125', '144', '150', '175'], goed: 2 },
+    { vraag: 'Uit welk land komt de polka, die op veel feesten gedanst wordt?', opties: ['Tsjechië', 'Brazilië', 'Schotland', 'Griekenland'], goed: 0 },
+    { vraag: 'Hoeveel kaarsjes blaas je in totaal uit als je van je 1e tot en met je 5e verjaardag elk jaar taart krijgt?', opties: ['5', '10', '15', '20'], goed: 2 }
+  ],
+
   // Kaarten. anim: stuiter | draai | zweef | tril | groei
-  // Effect (kies er een): geld: +/-bedrag | stappen: +/-n | naar: vaknummer | afwas: true | iedereen: bedrag
+  // Effect (kies er een): geld: +/-bedrag | stappen: +/-n | naar: vaknummer | afwas: true | iedereen: bedrag | troef: true (een troef voor in de tas)
   // Optioneel: video: 'videos/naam.mp4' voor een kort animatiefilmpje in plaats van de emoji.
   kaarten: {
     herinnering: [
@@ -78,7 +102,8 @@ window.SPEL = {
       { tekst: 'Je hield een speech die niemand vergat. Ontvang 150.', ico: '🎤', anim: 'stuiter', geld: 150 },
       { tekst: 'Het uitje naar de Feestzaal: ga er direct naartoe.', ico: '🥳', anim: 'draai', naar: 16 },
       { tekst: 'Jubileumbonus! Ontvang 200.', ico: '💰', anim: 'groei', geld: 200 },
-      { tekst: 'Jij vergat de slingers op te ruimen. Afwasdienst!', ico: '🧽', anim: 'tril', afwas: true }
+      { tekst: 'Jij vergat de slingers op te ruimen. Afwasdienst!', ico: '🧽', anim: 'tril', afwas: true },
+      { tekst: 'Een oud-collega belt: die heeft nog iets van je liggen. Je krijgt een troef.', ico: '🔑', anim: 'stuiter', troef: true }
     ],
     verrassing: [
       { tekst: 'Confettikanon! Ga 3 vakken vooruit.', ico: '🎉', anim: 'stuiter', stappen: 3 },
@@ -88,7 +113,9 @@ window.SPEL = {
       { tekst: 'Het cadeau was duurder dan gedacht. Betaal 80.', ico: '🎁', anim: 'groei', geld: -80 },
       { tekst: 'Een ritje met de Luchtballon: ga er direct naartoe.', ico: '🎈', anim: 'zweef', naar: 28 },
       { tekst: 'Vuurwerk! Ontvang 60.', ico: '🎆', anim: 'groei', geld: 60 },
-      { tekst: 'Polonaise! Ga 5 vakken vooruit.', ico: '💃', anim: 'draai', stappen: 5 }
+      { tekst: 'Polonaise! Ga 5 vakken vooruit.', ico: '💃', anim: 'draai', stappen: 5 },
+      { tekst: 'Onder je stoel zit een envelop geplakt. Je krijgt een troef.', ico: '🎁', anim: 'groei', troef: true },
+      { tekst: 'De goochelaar tovert iets uit de hoge hoed. Je krijgt een troef.', ico: '🎭', anim: 'draai', troef: true }
     ]
   }
 };

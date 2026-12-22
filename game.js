@@ -28,7 +28,7 @@ const opslag = LOKAAL ? sessionStorage : localStorage;   // vast id per apparaat
 const me = opslag.jubId || (opslag.jubId = Math.random().toString(36).slice(2, 10));
 let V = null;          // wat dit apparaat laat zien
 let isHost = false, code = '', stuur = null, zendAllen = () => {};
-let gezien = { rol: 0, kaart: 0, fx: 0 }, openVak = null, bezigMetRol = 0;
+let gezien = { rol: 0, kaart: 0, fx: 0 }, openVak = null, bezigMetRol = 0;      // bezigMetRol: er wordt nog iets getoond (worp, route, kaart, moment)
 
 function sync() {
   veilHostBij();
@@ -84,15 +84,12 @@ function statusEl() {
   if (!el.querySelector('.st-x')) el.innerHTML = '<span class="st-tekst"></span><button type="button" class="st-x" aria-label="Melding sluiten">✕</button>';
   return el;
 }
-// Zet de melding en de korte berichten (toasts) op hun plek:
+// Zet de melding op zijn plek:
 // - staat er een venster open, dan staat de melding in dat venster, boven de inhoud (hij bedekt dus niets);
 // - op het begin- en wachtscherm staat hij bovenaan in de pagina, boven de invoervelden;
-// - in het spel hangt hij boven het bord.
-// De korte berichten staan boven het bord en wijken naar de onderrand als ze anders de kop van een venster of de
-// actiebalk ("Klaar met je beurt?") zouden bedekken.
+// - in het spel hangt hij boven het bord, onder de spelersrij. De korte berichten (toasts) schuiven er dan onder.
 function plaatsMeldingen() {
-  const bak = $('#toasts');
-  if (!bak) return;
+  if (!$('#toasts')) return;
   const st = statusEl(), tekst = melding.tekst || '';
   let h = 0;
   if (!tekst) st.classList.add('hidden');
@@ -104,32 +101,16 @@ function plaatsMeldingen() {
     st.className = soort;
     const vak = st.querySelector('.st-tekst');
     if (vak.textContent !== tekst) vak.textContent = tekst;
-    if (soort === 'los') h = Math.ceil(st.getBoundingClientRect().height) + 14;
+    if (soort === 'los') h = Math.ceil(st.getBoundingClientRect().height) + 8;
     else if (nieuw && soort === 'in-paneel') { try { st.scrollIntoView({ block: 'nearest' }); } catch (e) {} }
   }
   document.documentElement.style.setProperty('--status-h', h + 'px');
-  bak.classList.remove('onder'); bak.style.left = bak.style.right = '';
-  if (!bak.children.length) return;
-  const game = $('#game'), actie = $('#actie'), inSpel = !game.classList.contains('hidden');
-  if (inSpel && getComputedStyle(game).flexDirection === 'row') {      // bord links, paneel rechts: de berichten blijven boven het bord
-    const b = $('#bord').getBoundingClientRect();
-    bak.style.left = Math.max(0, b.left) + 'px'; bak.style.right = Math.max(0, window.innerWidth - b.right) + 'px';
-  }
-  // offsetTop in plaats van getBoundingClientRect: een venster dat nog in beeld veert, telt op zijn eindplek
-  const hoog = bak.offsetHeight, boven = bak.offsetTop, nodig = boven + hoog + 6;
-  let onder = [...document.querySelectorAll('.overlay:not(.hidden)')].some(o => { const v = o.querySelector('.venster,.kaartin'); return v && v.offsetTop < nodig; });
-  if (!onder && inSpel && actie && actie.offsetParent) {
-    const a = actie.getBoundingClientRect(), k = bak.getBoundingClientRect();
-    if (a.right > k.left && a.left < k.right) {
-      const over = (van, tot) => Math.max(0, Math.min(a.bottom, tot) - Math.max(a.top, van));
-      const bovenin = over(boven, boven + hoog + 4), onderin = over(window.innerHeight - hoog - 12, window.innerHeight);
-      onder = bovenin > 0 && onderin < bovenin;
-    }
-  }
-  bak.classList.toggle('onder', onder);
+  document.body.classList.toggle('venster-open', !!bovensteVenster());
 }
 window.addEventListener('resize', plaatsMeldingen);
-window.addEventListener('scroll', () => { if ($('#toasts').children.length) plaatsMeldingen(); }, { passive: true });
+// hoeveel ruimte de spelersrij bovenin inneemt (style.css zet het bord en de meldingen eronder)
+const meetBoven = () => { const h = $('#boven').offsetHeight; if (h) document.documentElement.style.setProperty('--boven', h + 'px'); };
+if (window.ResizeObserver) new ResizeObserver(meetBoven).observe($('#boven')); else window.addEventListener('resize', meetBoven);
 document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#status')) melding(''); });      // een melding tik je weg (of met het kruisje)
 function onthoud(rol, naam) { sessionStorage.jubRol = rol; sessionStorage.jubCode = code; sessionStorage.jubNaam = naam; }
 function vergeet() { delete sessionStorage.jubRol; delete sessionStorage.jubCode; }
@@ -450,45 +431,15 @@ function tvStand(aan) {
 document.addEventListener('click', e => { const b = e.target.closest('[data-tv]'); if (b) tvStand(b.dataset.tv === '1'); });
 try { if (sessionStorage.jubTv) document.body.classList.add('tv'); } catch (e) {}
 
-// ---------------------------------------------------------------- weergave
-function toon(id) { ['home', 'lobby', 'game'].forEach(s => $('#' + s).classList.toggle('hidden', s !== id)); }
-
-function ontvang(st) {
-  const eerste = !V, vorige = V;
-  V = st; if (st.code) code = st.code;
-  werkLogBij(st.log || []);
-  veilOntvang(st);
-  if (eerste) { gezien = { rol: st.rollSeq, kaart: st.cardSeq, fx: st.fx ? st.fx.seq : 0 }; melding(''); }
-  if (st.phase === 'play' && st.rollSeq > gezien.rol) {
-    gezien.rol = st.rollSeq; bezigMetRol++;
-    document.body.classList.add('bezig');      // tijdens de worp en de route staan de knoppen van de actiebalk even uit
-    // De spelleider stuurt de route van de pion mee (st.zet). Ontbreekt die (oud bewaard spel of oudere spelleider),
-    // dan stond wie gooide in de vorige stand aan de beurt en loopt zijn pion alleen het gegooide aantal vakken.
-    const zet = st.zet && st.zet.seq === st.rollSeq && Array.isArray(st.zet.via) && Number.isInteger(st.zet.van) ? st.zet : null;
-    const loper = zet ? st.players.find(p => p.id === zet.pid) : vorige && vorige.players[vorige.turn], van = zet ? zet.van : loper ? loper.pos : null;
-    // elke animatie heeft een uiterste tijd: wat er ook gebeurt, de stand wordt daarna getekend
-    const grens = zet ? Math.min(40000, 7000 + zet.via.length * 2500 + zet.via.filter(x => x.kaart).length * 8000) : 7000;
-    const metLimiet = (werk, ms) => new Promise(r => { const t = setTimeout(() => { animatieNr++; r(); }, ms); Promise.resolve().then(werk).catch(() => {}).then(() => { clearTimeout(t); r(); }); });
-    if (isHost && st.auction) veilHost.naRol = true;
-    animatieRij = animatieRij.then(() => metLimiet(() => rolAnimatie(st.dice), 4000)).then(() => loper && metLimiet(() => (zet ? loopRoute(loper.id, zet, st) : loopPion(loper.id, van, st)), grens))
-      .catch(() => {}).then(() => {
-        bezigMetRol--; if (bezigMetRol) return;
-        document.body.classList.remove('bezig');
-        // een veiling die door deze worp begon: de klok start pas nu iedereen het bord weer ziet
-        if (isHost && veilHost.naRol && S && S.auction && veilSig(S.auction) === veilHost.sig) { veilHost = { sig: '', eind: 0 }; S.auction.rest = veilDuur(); return sync(); }
-        veilHost.naRol = false;
-        teken(); toonKaart();
-      });
-  } else if (!bezigMetRol) { teken(); toonKaart(); }
-}
-let animatieRij = Promise.resolve(), animatieNr = 0;
+// kleine hulpjes voor de weergave
 // Instellingen en regels die niet in elke versie van regels.js zitten: met een veilige terugval.
 const instelling = (k, d) => typeof getal === 'function' ? getal(k, d) : (C[k] != null && Number.isFinite(+C[k]) ? +C[k] : d);
 const magSlinger = (st, i) => typeof magVersieren === 'function' ? magVersieren(st, i) : groepVol(st, i);
 const keerHuur = st => (typeof huurKeer === 'function' && st ? huurKeer(st) : 1) || 1;
 const metRondes = st => !!st && st.maxRondes > 0 && 'ronde' in st;
 const laatsteRonde = st => metRondes(st) && st.ronde >= st.maxRondes && st.phase === 'play';
-const rustig = () => document.hidden || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+const rustigeWens = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+const rustig = () => document.hidden || rustigeWens();
 // Zet een animatie-class (uit style.css) even aan. Bestaat de class niet, dan gebeurt er niets.
 function fx(el, klas, ms) {
   if (!el || rustig()) return;
@@ -509,49 +460,211 @@ function confetti(aantal) {
     setTimeout(() => c.remove(), 5000);
   }
 }
-// Laat een bedrag optellen of aftellen en zwevende bedragen ("+200", "-50") bij de speler zien.
-// 'delen' zijn de losse bedragen uit S.fx (bijv. +200 van Start en -24 huur); zonder lijstje zweeft alleen het verschil.
-function geldFx(rij, van, naar, delen) {
-  const el = rij && rij.querySelector('.c');
-  if (!el || rustig()) return;
-  const plus = naar > van, t0 = Date.now(), duur = 700;
-  fx(el, plus ? 'fx-flits-plus' : 'fx-flits-min', 1200);
-  el.textContent = geld(van);
-  const t = setInterval(() => {
-    const f = Math.min(1, (Date.now() - t0) / duur);
-    if (!el.isConnected) return clearInterval(t);
-    el.textContent = geld(Math.round(van + (naar - van) * (1 - Math.pow(1 - f, 3))));
-    if (f >= 1) { clearInterval(t); el.classList.toggle('neg', naar < 0); }
-  }, 40);
-  const r = el.getBoundingClientRect();
-  (delen && delen.length ? delen.slice(0, 3) : [naar - van]).forEach((d, n) => setTimeout(() => {
-    const z = document.createElement('span');
-    z.className = 'fx-zweef ' + (d > 0 ? 'plus' : 'min'); z.setAttribute('aria-hidden', 'true');
-    z.textContent = (d > 0 ? '+' : '-') + geld(Math.abs(d));
-    z.style.cssText = 'position:fixed;z-index:44;pointer-events:none;font-weight:800;text-shadow:0 1px 3px #000c;right:' + Math.max(4, window.innerWidth - r.right) + 'px;top:' + (r.top - 6) + 'px;color:' + (d > 0 ? '#5fe0a5' : '#ff8095');
-    document.body.appendChild(z);
-    if (z.animate) z.animate([{ transform: 'translateY(10px)', opacity: 0 }, { transform: 'translateY(-6px)', opacity: 1, offset: .25 }, { transform: 'translateY(-34px)', opacity: 0 }], { duration: 1500, easing: 'ease-out' });
-    setTimeout(() => z.remove(), 1450);
-  }, n * 450));
+// ---------------------------------------------------------------- weergave: standen verwerken
+function toon(id) {
+  ['home', 'lobby', 'game'].forEach(s => $('#' + s).classList.toggle('hidden', s !== id));
+  if (document.body.dataset.scherm !== id) { document.body.dataset.scherm = id; window.scrollTo(0, 0); }
 }
 
+// Een nieuwe stand komt binnen. V blijft wat er nu op het scherm staat tot alles wat er gebeurd is ook echt getoond is
+// (troef, worp, route, kaart, nieuwe ronde). Zo verklapt niets de uitslag. Komen er intussen meer standen binnen, dan
+// wachten die in de rij; is er al een volgende worp, dan loopt dit toestel achter en haalt het in.
+const rij = [];
+let animatieNr = 0, rolBezig = 0;
+function ontvang(st) {
+  if (st.code) code = st.code;
+  veilOntvang(st);
+  if (!V) {
+    V = st; werkLogBij(st.log || []);
+    gezien = { rol: st.rollSeq, kaart: st.cardSeq, fx: st.fx ? st.fx.seq : 0 }; melding('');
+    return teken();
+  }
+  rij.push(st);
+  if (!bezigMetRol) return werkRijAf();
+  if (st.rollSeq > rolBezig || st.phase !== 'play' || rij.length > 8) haalIn();
+}
+// Breekt lopende bewegingen af; de stand die erbij hoort wordt meteen getekend.
+function haalIn() {
+  animatieNr++;
+  if (bord) { try { bord.stop(); } catch (e) {} }
+}
+function neemOver(st) {
+  V = st; werkLogBij(st.log || []);
+  if (st.cardSeq < gezien.kaart) gezien.kaart = st.cardSeq;      // een nieuw spel telt weer vanaf nul
+  teken();
+}
+function werkRijAf() {
+  while (rij.length) {
+    const st = rij.shift(), ingehaald = rij.some(x => x.rollSeq > st.rollSeq);
+    if (!ingehaald && !document.hidden && st.phase !== 'lobby' && ietsTeZien(V, st)) {
+      bezigMetRol = 1; rolBezig = st.rollSeq;
+      document.body.classList.add('bezig');      // tijdens de worp en de route staan de knoppen even uit
+      if (isHost && st.auction) veilHost.naRol = true;
+      // wat er ook gebeurt: na een uiterste tijd wordt de stand getekend
+      const route = st.zet && Array.isArray(st.zet.via) ? st.zet.via.length : 0;
+      limiet(speelAf(V, st), 24000 + route * 9000).catch(() => {}).then(() => {
+        animatieNr++; bezigMetRol = 0; document.body.classList.remove('bezig');
+        neemOver(st);
+        // een veiling die door deze worp begon: de klok start pas nu iedereen het bord weer ziet
+        if (isHost && veilHost.naRol && S && S.auction && veilSig(S.auction) === veilHost.sig) { veilHost = { sig: '', eind: 0 }; S.auction.rest = veilDuur(); sync(); }
+        veilHost.naRol = false;
+        werkRijAf();
+      });
+      return;
+    }
+    if (st.card) gezien.kaart = Math.max(gezien.kaart, st.card.seq);
+    neemOver(st);
+  }
+}
+const slaap = ms => new Promise(r => setTimeout(r, ms));
+const limiet = (belofte, ms, waarde) => new Promise(r => { const t = setTimeout(() => r(waarde), ms); Promise.resolve(belofte).catch(() => waarde).then(x => { clearTimeout(t); r(x); }); });
+const verplaatst = (was, st) => st.players.filter(p => { const o = was.players.find(q => q.id === p.id); return o && o.pos !== p.pos && !p.bankrupt; });
+const nieuweRonde = (was, st) => st.phase === 'play' && was.phase === 'play' && 'ronde' in st && st.ronde > was.ronde;
+function ietsTeZien(was, st) {
+  if (was.phase !== 'play') return false;
+  return st.rollSeq > was.rollSeq || verplaatst(was, st).length > 0 || !!gespeeldeTroef(was, st) || (st.card && st.card.seq > gezien.kaart)
+    || (nieuweRonde(was, st) && (!!gebeurtenisVan(st) || laatsteRonde(st)));
+}
+// Speelt alles af wat er tussen twee standen gebeurd is, in de volgorde waarin het gebeurde.
+async function speelAf(was, st) {
+  const nr = animatieNr, bezig = () => nr === animatieNr && !document.hidden;
+  const tr = gespeeldeTroef(was, st);
+  if (tr) await troefMoment(tr, st, nr);
+  let gelopen = null;
+  if (st.rollSeq > was.rollSeq && bezig()) {
+    // De spelleider stuurt de route van de pion mee (st.zet). Ontbreekt die (oud bewaard spel of oudere spelleider),
+    // dan stond wie gooide in de vorige stand aan de beurt en loopt zijn pion alleen het gegooide aantal vakken.
+    const zet = st.zet && st.zet.seq === st.rollSeq && Array.isArray(st.zet.via) && Number.isInteger(st.zet.van) ? st.zet : null;
+    const loper = zet ? st.players.find(p => p.id === zet.pid) : was.players[was.turn];
+    if (loper) gelopen = loper.id;
+    await werp(st.dice, nr);
+    if (bezig() && loper) { if (zet) await loopRoute(loper.id, zet, st, nr); else await loopPion(loper.id, loper.pos, st, nr); }
+  }
+  if (nieuweRonde(was, st) && bezig() && (gebeurtenisVan(st) || laatsteRonde(st))) await rondeMoment(st, nr);
+  // wie door iets anders verplaatst is (een troef of de stoelendans) springt naar zijn nieuwe plek
+  if (bezig()) await Promise.all(verplaatst(was, st).filter(p => p.id !== gelopen).map(p => {
+    const b = beweger(p, nr);
+    return b && b.spring(was.players.find(q => q.id === p.id).pos, p.pos, 'kaart').then(nu => { if (nu != null) posGetoond[p.id] = nu; });
+  }));
+  if (st.card && st.card.seq > gezien.kaart) {
+    if (bezig()) await kaartTussendoor([String(st.card.stapel), st.card.i], st.card.wie, nr, 'tik om verder te gaan');
+    gezien.kaart = Math.max(gezien.kaart, st.card.seq);
+  }
+}
+
+// ---- het bord: in 3D als het kan (bord3d.js), anders het platte bord. Het platte bord blijft altijd meegetekend,
+// zodat het spel meteen verder kan als 3D niet laadt of wegvalt.
+let bord = null, bordVan = '', bordBezig = false, bordMis = false;
+const wilPlat = () => QS.has('plat') || localStorage.jubBord === 'plat';
+const bordTekst = () => JSON.stringify([C.titel, C.ondertitel, C.munt, C.groepen, C.vakken]);
+async function start3d() {
+  if (bord || bordBezig || bordMis || wilPlat() || !window.Bord3D) return tekenBordKeuze();
+  bordBezig = true;
+  const vak = $('#tafel');
+  try {
+    if (!Bord3D.beschikbaar()) throw new Error('geen WebGL');
+    const van = bordTekst();
+    let laat = false;
+    const maak = Bord3D.maak(vak, { config: C, kleuren: KLEUREN, beeld: e => (BEELD[e] ? 'img/vak/' + BEELD[e] + '.webp' : null), rustig: rustigeWens(), opVak: tikVak,
+      opGeluid: x => geluid(x === 'tik' ? 'steen' : x), opKapot: () => { if (bord) stop3d(true); } });
+    maak.then(b => { if (laat) b.ruim(); }).catch(() => {});
+    const b = await limiet(maak, 20000);
+    if (!b) { laat = true; throw new Error('het 3D-bord kwam niet klaar'); }
+    if (van !== bordTekst() || wilPlat()) { b.ruim(); bordBezig = false; return wilPlat() ? tekenBordKeuze() : start3d(); }      // intussen kwam de editie van de spelleider binnen
+    bord = b; bordVan = van;
+    document.body.classList.add('d3');
+    if (V && V.phase !== 'lobby') { bord.zetStand(V, me); }
+    kijkRust();
+  } catch (e) { bordMis = true; vak.textContent = ''; console.info('3D-bord niet beschikbaar: ' + (e && e.message)); }
+  bordBezig = false;
+  tekenBordKeuze();
+}
+function stop3d(mis) {
+  const b = bord; bord = null; if (mis) bordMis = true;
+  document.body.classList.remove('d3');
+  if (b) { haalIn(); try { b.ruim(); } catch (e) {} }
+  $('#tafel').textContent = '';
+  getoond.length = 0; if (V) teken();
+  tekenBordKeuze();
+}
+function tekenBordKeuze() {
+  const kan = !!window.Bord3D && !bordMis;
+  $('#bBord').classList.toggle('hidden', !kan);
+  $('#bBord span').textContent = wilPlat() ? 'Bord in 3D' : 'Plat bord';
+}
+window.addEventListener('bord3d-klaar', () => start3d());
+// waar de camera naar kijkt als er niets beweegt
+// Op een telefoon zijn de namen in het overzicht klein; in je eigen beurt blijft de camera daarom bij je pion.
+let dichtbij = false;
+function kijkRust() {
+  if (!bord) return;
+  const cur = V && V.players[V.turn], speelt = !!V && V.phase === 'play' && !!cur;
+  if (speelt && V.stage === 'buy') { bord.kijk('vak', cur.pos); dichtbij = true; }
+  else if (speelt && cur.id === me && !V.mini && innerWidth < innerHeight && !document.body.classList.contains('tv')) { bord.kijk('speler', me); dichtbij = true; }
+  else { bord.kijk('overzicht'); dichtbij = false; }
+  tekenKijkKnop();
+}
+function tekenKijkKnop() {
+  $('#kijkKnop').innerHTML = dichtbij ? ICO.heel : ICO.zoek;
+  $('#kijkKnop').setAttribute('aria-label', dichtbij ? 'Hele bord bekijken' : 'Naar de pion');
+}
+$('#kijkKnop').addEventListener('click', () => {
+  const cur = V && V.players[V.turn], p = V && (V.players.find(q => q.id === me && !q.bankrupt) || cur);
+  if (!bord || !p) return;
+  dichtbij = !dichtbij; geluid('tik');
+  if (dichtbij) bord.kijk('speler', p.id); else bord.kijk('overzicht');
+  tekenKijkKnop();
+});
+
+// ---- dobbelen
+async function werp(d, nr) {
+  tril([60, 40, 60, 40, 120]);
+  if (bord) await limiet(bord.rol(d), 7000); else { geluid('dobbel'); await rolAnimatie(d); geluid('land'); }
+  if (nr !== animatieNr) return;
+  toonWorp(d);
+  await slaap(150);
+}
+function toonWorp(d) {
+  const el = $('#worp');
+  el.innerHTML = '<b>' + (d[0] + d[1]) + '</b>' + (d[0] === d[1] ? '<span>dubbel!</span>' : '');
+  el.classList.remove('hidden'); fx(el, 'fx-plop', 500);
+  clearTimeout(toonWorp.t); toonWorp.t = setTimeout(() => el.classList.add('hidden'), 1500);
+}
 function rolAnimatie(d) {
   return new Promise(klaar => {
     const box = $('#dobbel'), el = box.children, nr = animatieNr;
-    const eind = () => { box.classList.remove('rol', 'fx-schud'); steen(el[0], d[0]); steen(el[1], d[1]); box.setAttribute('aria-label', 'Gegooid: ' + d[0] + ' en ' + d[1]); };
-    if (document.hidden) { eind(); return klaar(); }
-    box.classList.add('rol', 'fx-schud');
-    if (navigator.vibrate) navigator.vibrate([60, 40, 60, 40, 120]);
-    geluid('dobbel');
+    const eind = () => { box.classList.remove('rol'); steen(el[0], d[0]); steen(el[1], d[1]); box.setAttribute('aria-label', 'Gegooid: ' + d[0] + ' en ' + d[1]); };
+    if (rustig()) { eind(); return klaar(); }
+    box.classList.add('rol');
     const t0 = Date.now();
     const t = setInterval(() => {
       if (Date.now() - t0 >= 900 || nr !== animatieNr) {   // op tijd, zodat een tabblad op de achtergrond niet blijft hangen
         clearInterval(t); eind(); fx(el[0], 'fx-stuiter', 700); fx(el[1], 'fx-stuiter', 700);
-        return setTimeout(klaar, 450);
+        return setTimeout(klaar, 300);
       }
       steen(el[0], rnd()); steen(el[1], rnd());
     }, 90);
   });
+}
+// De pion van een speler, op het 3D-bord of op het platte bord. loop() en spring() geven het vak terug waar hij uitkomt,
+// of null als het afgebroken is.
+function beweger(p, nr) {
+  const goed = x => (nr === animatieNr ? x : null);
+  if (bord) {
+    const b = bord;
+    return {
+      loop: async (van, n) => {
+        const doel = ((van + n) % N + N) % N;
+        await limiet(b.loop(p.id, van, n), 2500 + Math.abs(n) * 700);
+        return goed(doel);
+      },
+      spring: async (van, naar, hoe) => { await limiet(b.spring(p.id, van, naar, hoe), 5000); return goed(naar); }
+    };
+  }
+  if (rustig()) return null;
+  const tok = document.querySelector('#cellen .tok[data-p="' + p.k + '"]');
+  if (!tok) return null;
+  return { loop: (van, n) => loopStappen(tok, van, n, nr), spring: (van, naar, hoe) => vlieg(tok, van, naar, hoe, nr) };
 }
 // ---- de pion onderweg. Alleen de pion verhuist; de rest van het bord wordt pas daarna getekend.
 // Elk vak dat de pion aanraakt wordt als 'niet meer actueel' gemerkt, zodat teken() het daarna opnieuw opbouwt.
@@ -618,91 +731,113 @@ function vlieg(tok, van, naar, hoe, nr) {
     const t0 = Date.now(), wacht = setInterval(() => { if (nr !== animatieNr) { try { anim.cancel(); } catch (e) {} eind(false); } else if (Date.now() - t0 > duur + 300) eind(true); }, 100);
   });
 }
-// Toont tijdens de route de kaart die de pion verder stuurt, en wacht tot hij weggetikt is (of een paar tellen).
-function kaartTussendoor(kaart, wie, nr) {
+// Toont de kaart en wacht tot hij weggetikt is (of een paar tellen). Bij wie de kaart trok staat hij vol in beeld;
+// bij de anderen hangt hij boven het bord, zodat zij gewoon door kunnen.
+function kaartTussendoor(kaart, wie, nr, tekst) {
   return new Promise(klaar => {
-    const el = $('#kaart'), t0 = Date.now();
-    if (!Array.isArray(kaart) || !toonKaartVan(String(kaart[0]), kaart[1], wie, 'tik om verder te gaan', 0)) return klaar(false);
-    let open = false;
+    const el = $('#kaart'), t0 = Date.now(), cur = V.players[V.turn], mijn = !!cur && cur.id === me;
+    if (!Array.isArray(kaart) || !toonKaartVan(String(kaart[0]), kaart[1], wie, mijn ? tekst : '', mijn)) return klaar(false);
     const t = setInterval(() => {
-      const zichtbaar = !el.classList.contains('hidden');
-      open = open || zichtbaar;
-      if (nr !== animatieNr || (open && !zichtbaar) || Date.now() - t0 > 6500) {
-        clearInterval(t); kaartNr++; venster(el, false);
-        setTimeout(() => klaar(nr === animatieNr), 300);
+      if (nr !== animatieNr || el.classList.contains('hidden') || Date.now() - t0 > (mijn ? 7000 : 4600)) {
+        clearInterval(t); venster(el, false);
+        setTimeout(() => klaar(nr === animatieNr), 250);
       }
-    }, 100);
+    }, 80);
   });
 }
-// De hele route van een worp: lopen, en daarna elke sprong uit zet.via (lopen bij 'stappen', vliegen bij 'naar').
-async function loopRoute(pid, zet, st) {
+// De hele route van een worp: lopen, en daarna elke sprong uit zet.via (lopen bij 'stappen', springen bij 'naar').
+async function loopRoute(pid, zet, st, nr) {
   const p = st.players.find(q => q.id === pid);
-  if (!p || rustig() || $('#game').classList.contains('hidden')) return;
-  const tok = document.querySelector('#cellen .tok[data-p="' + p.k + '"]'), start = tok && tok.closest('.vak');
-  if (!start || +start.dataset.i !== zet.van) return;
-  const nr = animatieNr, metKaart = zet.via.filter(x => x.kaart);
-  let nu = await loopStappen(tok, zet.van, Math.max(0, Math.min(12, zet.stappen | 0)), nr);
+  if (!p) return;
+  const b = beweger(p, nr), metKaart = zet.via.filter(x => x.kaart);
+  let nu = b ? await b.loop(zet.van, Math.max(0, Math.min(12, zet.stappen | 0))) : zet.van;
   for (const x of zet.via.slice(0, 6)) {
     if (nu == null || nr !== animatieNr) return;
     if (x.kaart) {
-      const getoondK = await kaartTussendoor(x.kaart, p.name, nr);
+      const getoondK = await kaartTussendoor(x.kaart, p.name, nr, 'tik om verder te gaan');
       if (nr !== animatieNr) return;
       // was dit de laatste kaart van de worp, dan hoeft hij straks niet nog een keer in beeld
       if (getoondK && x === metKaart[metKaart.length - 1] && st.card && String(st.card.stapel) === String(x.kaart[0]) && st.card.i === x.kaart[1]) gezien.kaart = Math.max(gezien.kaart, st.card.seq);
     }
-    nu = Number.isInteger(x.naar) ? await vlieg(tok, nu, x.naar, x.hoe, nr) : await loopStappen(tok, nu, Math.max(-12, Math.min(12, x.stappen | 0)), nr);
+    if (b) nu = Number.isInteger(x.naar) ? await b.spring(nu, x.naar, x.hoe) : await b.loop(nu, Math.max(-12, Math.min(12, x.stappen | 0)));
   }
   if (nu != null) posGetoond[pid] = nu;
+  if (nr === animatieNr) await slaap(250);
 }
 // Zonder route van de spelleider (oud bewaard spel): de pion loopt het gegooide aantal vakken.
 // Wie door een kaart of de afwas ergens anders eindigt, springt daarna bij het tekenen.
-function loopPion(pid, van, st) {
+async function loopPion(pid, van, st, nr) {
   const p = st.players.find(q => q.id === pid), stappen = st.dice[0] + st.dice[1];
-  if (!p || van == null || rustig() || $('#game').classList.contains('hidden')) return;
+  if (!p || van == null) return;
   const doel = (van + stappen) % N, soort = C.vakken[doel].type;
-  // drie keer dubbel: je gaat meteen naar de afwas, zonder te lopen
-  if (p.pos !== doel && soort !== 'kaart' && soort !== 'naarafwas') return;
-  const tok = document.querySelector('#cellen .vak[data-i="' + van + '"] .tok[data-p="' + p.k + '"]');
-  if (!tok) return;
-  return loopStappen(tok, van, stappen, animatieNr).then(nu => { if (nu != null) posGetoond[pid] = nu; });
+  if (p.pos !== doel && soort !== 'kaart' && soort !== 'naarafwas') return;      // drie keer dubbel: meteen naar de afwas
+  const b = beweger(p, nr), nu = b ? await b.loop(van, stappen) : null;
+  if (nu != null) posGetoond[pid] = nu;
 }
 
+// Laat een kaart zien: hij valt met de rug naar boven op tafel en draait dan om.
 let kaartNr = 0;
-function toonKaart() {
-  if (!V.card || V.card.seq <= gezien.kaart) return;
-  gezien.kaart = V.card.seq;
-  toonKaartVan(String(V.card.stapel), V.card.i, V.card.wie, 'tik om te sluiten', 8000);
-}
-// Laat een kaart zien: eerst even de achterkant, dan de tekst. Sluit vanzelf na 'duur' ms (0 = blijft tot hij gesloten wordt).
-function toonKaartVan(stapel, i, wie, sluitTekst, duur) {
+function toonKaartVan(stapel, i, wie, sluitTekst, vol) {
   const k = (C.kaarten[stapel] || [])[i], el = $('#kaart'), nr = ++kaartNr;
   if (!k) return false;
   const beeld = k.video ? '<video src="' + esc(k.video) + '" autoplay muted loop playsinline></video>'
-    : k.foto ? '<img src="' + esc(k.foto) + '" alt="" style="max-width:100%;max-height:50%;border-radius:12px" onerror="this.remove()">'
+    : k.foto ? '<img class="foto" src="' + esc(k.foto) + '" alt="" onerror="this.remove()">'
     : '<div class="kanim a-' + esc(k.anim || 'stuiter') + '" aria-hidden="true">' + pl(k.ico || '🎉') + '</div>';
-  const voorkant = () => {
-    if (kaartNr !== nr) return;
-    el.innerHTML = '<div class="kaartin ' + esc(stapel) + '"><div class="kstapel">' + esc(stapel) + ' voor ' + esc(wie || '') + '</div>'
-      + beeld + '<p>' + esc(k.tekst) + '</p><small>' + (k.van ? 'Ingestuurd door ' + esc(k.van) + ' · ' : '') + esc(sluitTekst) + '</small></div>';
-    clearTimeout(toonKaart.t);
-    if (duur) toonKaart.t = setTimeout(() => { if (kaartNr === nr) venster(el, false); }, duur);
-  };
-  // de achterkant is een plaatje van de stapel (img/<stapel>.jpg); ontbreekt dat, dan komt meteen de tekst
-  clearTimeout(toonKaart.t);
-  if (rustig() || !/^[\w-]+$/.test(stapel)) { voorkant(); venster(el, true); return true; }
-  const im = new Image();
-  let gedaan = false;
-  const door = () => { if (!gedaan && kaartNr === nr) { gedaan = true; voorkant(); venster(el, true); } };
-  im.onload = () => {
-    if (gedaan || kaartNr !== nr) return;
-    el.innerHTML = '<div class="kaartin achterkant ' + esc(stapel) + '" style="padding:0;overflow:hidden"><img src="img/' + esc(stapel) + '.jpg" alt="" style="width:100%;height:100%;max-width:none;max-height:none;object-fit:cover;border:0;border-radius:0"></div>';
-    venster(el, true);
-    setTimeout(door, 1100);
-  };
-  im.onerror = door;
-  setTimeout(door, 1500);   // nooit blijven wachten op een plaatje
-  im.src = 'img/' + stapel + '.jpg';
+  const rug = C.vakken.find(v => v.type === 'kaart' && String(v.stapel) === stapel);
+  el.classList.toggle('mee', !vol);
+  el.innerHTML = '<div class="kaart3 s-' + esc(stapel) + '"><div class="kaartin rug" aria-hidden="true"><div class="rugin">' + pl(rug ? rug.ico : '🎁') + '<b>' + esc(rug ? rug.naam : stapel) + '</b></div></div>'
+    + '<div class="kaartin voor"><div class="kstapel">' + esc(stapel) + ' voor ' + esc(wie || '') + '</div>'
+    + beeld + '<p>' + esc(k.tekst) + '</p><small>' + [k.van ? 'Ingestuurd door ' + esc(k.van) : '', esc(sluitTekst)].filter(Boolean).join(' · ') + '</small></div></div>';
+  const kaart = el.firstChild;
+  venster(el, true); geluid('kaart');
+  if (rustigeWens()) kaart.classList.add('om'); else setTimeout(() => { if (kaartNr === nr) { kaart.classList.add('om'); geluid('omdraai'); } }, 620);
   return true;
+}
+
+// ---- grote momenten: een troef die gespeeld wordt en een nieuwe ronde. Ze houden niemand tegen: tikken gaat erdoorheen,
+// behalve op het kaartje zelf (dan is het moment meteen voorbij).
+function moment(html, klas, duur, nr) {
+  return new Promise(klaar => {
+    const el = $('#moment'), t0 = Date.now();
+    el.innerHTML = html; el.className = klas;
+    let af = false;
+    const eind = () => {
+      if (af) return; af = true; clearInterval(t);
+      el.classList.add('weg'); setTimeout(() => { el.className = 'hidden'; el.innerHTML = ''; klaar(); }, rustigeWens() ? 0 : 260);
+    };
+    el.onclick = eind;
+    const t = setInterval(() => { if (nr !== animatieNr || Date.now() - t0 > duur) eind(); }, 80);
+  });
+}
+const troefInfo = id => (typeof TROEVEN !== 'undefined' && TROEVEN[id]) || { naam: String(id), tekst: '', ico: '🌟', wanneer: 'altijd', doel: null };
+const magTroefNu = id => typeof magTroef === 'function' && !!V && magTroef(V, me, id);
+const doelenVan = id => (typeof troefDoelen === 'function' && V ? troefDoelen(V, me, id) : null) || [];
+const mijnTroeven = p => (p && Array.isArray(p.troef) ? p.troef : []);
+// Welke troef is er tussen twee standen gespeeld? Vergelijkt de hand van wie aan de beurt was.
+function gespeeldeTroef(was, st) {
+  const cur = was.players[was.turn], nu = cur && st.players.find(p => p.id === cur.id);
+  if (!nu || st.turn !== was.turn || st.rollSeq !== was.rollSeq) return null;
+  const over = mijnTroeven(nu).slice(), weg = mijnTroeven(cur).filter(id => { const i = over.indexOf(id); if (i < 0) return true; over.splice(i, 1); return false; });
+  return weg.length === 1 ? { pid: cur.id, id: weg[0] } : null;
+}
+function troefKaart(id, extra) {
+  const t = troefInfo(id);
+  return '<div class="troefkaart ' + (extra || '') + '"><div class="tico">' + pl(t.ico) + '</div><b>' + esc(t.naam) + '</b><p>' + esc(t.tekst) + '</p></div>';
+}
+function troefMoment(tr, st, nr) {
+  const p = st.players.find(q => q.id === tr.pid), t = troefInfo(tr.id), begin = (p ? p.name : '') + ' speelt ' + t.naam,
+    regel = (st.log || []).slice(-6).filter(r => r.startsWith(begin)).pop(), rest = regel ? regel.slice(begin.length).replace(/^[:\s]+/, '').replace(/^en /, '') : '';
+  geluid('troef'); tril([40, 40, 120]);
+  return moment('<div class="mo-kop"><span class="tk" style="color:' + KLEUREN[p ? p.k : 0] + '">' + PION + '</span>' + esc(p ? p.name : '') + ' speelt een troef</div>'
+    + troefKaart(tr.id, 'groot') + (rest ? '<div class="mo-doel">' + esc(hoofd(rest)) + '</div>' : ''), 'troef', 2700, nr);
+}
+const gebeurtenisVan = st => (st && st.gebeurtenis && typeof GEBEURTENISSEN !== 'undefined' && GEBEURTENISSEN[st.gebeurtenis.id]) || null;
+function rondeMoment(st, nr) {
+  const g = gebeurtenisVan(st), laatste = laatsteRonde(st);
+  geluid('ronde'); tril([60, 50, 60]);
+  return moment('<div class="mo-kop">' + (laatste ? 'Laatste ronde!' : 'Ronde ' + st.ronde + (st.maxRondes > 0 ? ' van ' + st.maxRondes : '')) + '</div>'
+    + (g ? '<div class="gebkaart"><div class="tico">' + pl(g.ico) + '</div><b>' + esc(g.naam) + '</b><p>' + esc(g.tekst) + '</p></div>' : '')
+    + (laatste && keerHuur(st) > 1 ? '<div class="mo-doel">Alle huur telt nu <b>' + keerHuur(st) + ' keer</b></div>' : ''), 'ronde', g ? 3400 : 2200, nr);
 }
 
 function plek(i) {
@@ -713,34 +848,72 @@ function plek(i) {
   return [1 + (i - 3 * z), z + 1];
 }
 const kleurVan = id => { const p = V.players.find(q => q.id === id); return p ? KLEUREN[p.k] : '#888'; };
+const pion = p => '<span class="tk" style="color:' + KLEUREN[p.k] + '" aria-hidden="true">' + PION + '</span>';
 
-let kasGetoond = {}, bordGetoond = null, potGetoond = null, posGetoond = {}, bodGetoond = null;
-const getoond = [];   // per vak wat er nu op het scherm staat, zodat alleen gewijzigde vakken opnieuw getekend worden
+// ---------------------------------------------------------------- weergave: tekenen
+let kasGetoond = {}, bordGetoond = null, potGetoond = null, posGetoond = {}, bodGetoond = null, stageGetoond = '';
+const getoond = [];   // per vak wat er nu op het platte bord staat, zodat alleen gewijzigde vakken opnieuw getekend worden
 function teken() {
   if (!V) return;
   const ik = V.players.find(p => p.id === me);
   document.querySelectorAll('.nodig').forEach(b => b.classList.toggle('hidden', !isHost || LOKAAL));
   if (V.phase === 'lobby') {
-    toon('lobby'); document.title = C.titel; logGemeld = heleLog.length; kasGetoond = {}; bordGetoond = null; posGetoond = {};
-    vorigBeeld = ik ? { cash: ik.cash, skip: 0, failliet: false, beurt: false, turn: -1, phase: 'lobby', rol: V.rollSeq, trade: '', weg: '' } : null;
+    toon('lobby'); document.title = C.titel; logGemeld = heleLog.length; kasGetoond = {}; bordGetoond = null; posGetoond = {}; eindeDicht = false;
+    vorigBeeld = ik ? { cash: ik.cash, skip: 0, failliet: false, beurt: false, turn: -1, phase: 'lobby', rol: V.rollSeq, trade: '', weg: '', troef: 0 } : null;
+    ['#veiling', '#ruilVraag', '#ruilModal', '#bezitModal', '#vakModal', '#troefModal', '#menuModal'].forEach(s => venster($(s), false));
+    $('#einde').classList.add('hidden'); tekenMini(null);
     return tekenLobby(ik);
   }
   toon('game');
   const cur = V.players[V.turn], spelend = V.phase === 'play';
   const mijnBeurt = !!ik && spelend && cur.id === me && !ik.bankrupt;
-  // bord
-  const cellen = $('#cellen');
+  document.body.classList.toggle('mijnbeurt', mijnBeurt);
+  if (kies && (!mijnBeurt || !magTroefNu(kies.id))) stopKiezen(true);
+  tekenPlatBord(cur, spelend);
+  if (bord) {
+    try { bord.zetStand(V, me); } catch (e) { console.error(e); }
+    // de camera gaat alleen terug als er iets verandert: wie zelf rondkijkt, wordt niet gestoord
+    const nu = V.phase + '/' + V.stage + '/' + V.turn + '/' + V.rollSeq;
+    if (nu !== stageGetoond && !kies) kijkRust();
+    stageGetoond = nu;
+  }
+  tekenBalk(spelend);
+  const fxNieuw = tekenSpelers(cur, spelend);
+  tekenActie(ik, cur, mijnBeurt);
+  tekenHand(ik);
+  tekenKoopkaart(cur, spelend);
+  tekenTv(cur, spelend);
+  tekenEinde();
+  document.title = (mijnBeurt ? '● Jij bent aan de beurt · ' : '') + C.titel;
+  tekenVeiling(ik, spelend);
+  tekenRuilVraag(spelend);
+  if (!mijnBeurt || V.trade) venster($('#ruilModal'), false);
+  if (!spelend) { venster($('#troefModal'), false); }
+  if (openVak != null) tekenVak();
+  if (!$('#bezitModal').classList.contains('hidden')) tekenBezit();
+  if (!$('#plekkenModal').classList.contains('hidden')) tekenPlekken();
+  if (!$('#logModal').classList.contains('hidden')) tekenLog();
+  if (!$('#menuModal').classList.contains('hidden')) tekenMenu();
+  if (!$('#troefModal').classList.contains('hidden')) tekenTroef();
+  tekenMini(spelend ? V.mini : null);
+  meldNieuws(ik, cur, mijnBeurt, fxNieuw);
+  plaatsMeldingen();
+}
+
+function tekenPlatBord(cur, spelend) {
+  const cellen = $('#cellen'), doelen = kies ? kies.doelen : [];
   if (cellen.children.length !== N) { cellen.innerHTML = C.vakken.map(() => '<div></div>').join(''); getoond.length = 0; }
   C.vakken.forEach((v, i) => {
     const [r, c] = plek(i), o = V.owner[i], l = V.level[i] || 0, eig = o != null ? V.players.find(p => p.id === o) : null;
     const hier = V.players.filter(p => p.pos === i && !p.bankrupt);
     const toks = hier.map(p => '<span class="tok" data-p="' + p.k + '" style="color:' + KLEUREN[p.k] + '">' + PION + '</span>').join('');
-    const zeg = v.naam + (v.prijs ? (eig ? ', van ' + eig.name + (l ? ', ' + l + ' ' + C.upgradeNaam + (l > 1 ? 's' : '') : '') : ', te koop voor ' + geld(v.prijs)) : '')
+    const zeg = v.naam + (v.prijs ? (eig ? ', van ' + eig.name + (l ? ', ' + l + ' ' + C.upgradeNaam + (l > 1 ? 's' : '') : '') : ', te koop voor ' + geld(koopPrijs(V, i))) : '')
       + (hier.length ? '. Hier staat: ' + hier.map(p => p.name).join(', ') : '');
-    const html = '<div class="vak t-' + v.type + (i % (N / 4) === 0 ? ' hoek' : '') + (o != null ? ' bezit' : '') + (cur && cur.pos === i && spelend ? ' hier' : '') + '"'
+    const html = '<div class="vak t-' + v.type + (i % (N / 4) === 0 ? ' hoek' : '') + (o != null ? ' bezit' : '') + (cur && cur.pos === i && spelend ? ' hier' : '')
+      + (kies ? (kies.keus === i ? ' keus' : doelen.includes(i) ? ' keuze' : ' flets') : '') + '"'
       + ' data-i="' + i + '" role="button" tabindex="0" aria-label="' + esc(zeg) + '" style="grid-row:' + r + ';grid-column:' + c + ';' + (v.groep ? '--g:' + C.groepen[v.groep].kleur + ';' : '') + (o != null ? '--o:' + kleurVan(o) : '') + '">'
       + (v.groep ? '<div class="strip"></div>' : '') + (l ? '<div class="lvl" style="--n:' + l + '">' + '●'.repeat(l) + '</div>' : '')
-      + '<div class="ico">' + pl(v.ico) + '</div><div class="nm' + (Math.max(...kortNaam(v).split(/[ -]/).map(w => w.length)) > 11 ? ' lang' : '') + '">' + esc(kortNaam(v)) + '</div>' + (v.prijs ? '<div class="pr">' + geld(v.prijs) + '</div>' : '')
+      + '<div class="ico">' + pl(v.ico) + '</div><div class="nm' + (Math.max(...kortNaam(v).split(/[ -]/).map(w => w.length)) > 11 ? ' lang' : '') + '">' + esc(kortNaam(v)) + '</div>' + (v.prijs ? '<div class="pr">' + geld(koopPrijs(V, i)) + '</div>' : '')
       + '<div class="toks">' + toks + '</div></div>';
     if (getoond[i] !== html) {
       const oud = cellen.children[i], focus = document.activeElement === oud;
@@ -755,150 +928,356 @@ function teken() {
   const bordNu = C.vakken.map((v, i) => (V.owner[i] || '') + '/' + (V.level[i] || 0));
   if (bordGetoond) bordNu.forEach((s, i) => { if (s !== bordGetoond[i]) fx(cellen.children[i], 'fx-pop', 700); });
   bordGetoond = bordNu;
-  if (potGetoond !== V.pot) { if (potGetoond != null) fx($('#pot'), 'fx-stuiter', 900); potGetoond = V.pot; }
-  if (!bezigMetRol) { steen($('#dobbel').children[0], V.dice[0]); steen($('#dobbel').children[1], V.dice[1]); }
-  $('#pot').textContent = [V.phase === 'end' ? 'Het spel is afgelopen' : 'ronde' in V ? (laatsteRonde(V) ? 'Laatste ronde!' : 'Ronde ' + V.ronde + (V.maxRondes > 0 ? ' van ' + V.maxRondes : '')) + (keerHuur(V) > 1 ? ' Alle huur telt ' + keerHuur(V) + ' keer' : '') : '', V.pot ? 'Cadeaupot: ' + geld(V.pot) : ''].filter(Boolean).join(' · ');
-  $('#bStop').classList.toggle('hidden', !(isHost && spelend && 'eind' in V));
-  $('#log').innerHTML = V.log.length ? V.log.slice(-6).reverse().map(t => '<div>' + esc(t) + '</div>').join('') : '<div>Hier lees je straks wat er gebeurt.</div>';
-  // spelers
-  $('#spelers').innerHTML = V.players.map((p, n) => {
-    const bezit = Object.values(V.owner).filter(o => o === p.id).length;
-    const extra = p.bankrupt ? 'failliet, kijkt mee' : !p.on ? 'verbinding kwijt' : (p.skip ? 'afwasdienst: slaat een beurt over' : bezit + (bezit === 1 ? ' plek' : ' plekken')) + (p.door ? ' · ' + p.door + ' keer opnieuw begonnen' : '');
-    const aan = n === V.turn && spelend;
-    return '<div class="sp' + (aan ? ' aan' : '') + (p.bankrupt || !p.on ? ' weg' : '') + '"' + (aan ? ' aria-current="true"' : '') + '>'
-      + '<div class="tk" style="color:' + KLEUREN[p.k] + '" aria-hidden="true">' + PION + '</div>'
-      + '<div class="n">' + esc(p.name) + (p.id === me ? ' (jij)' : '') + (aan ? ' · aan de beurt' : '') + '<small>' + extra + '</small></div>'
-      + '<div class="c' + (p.cash < 0 ? ' neg' : '') + '">' + geld(p.cash) + '</div></div>';
-  }).join('') || '<div class="klein">Nog geen spelers.</div>';
+  steen($('#dobbel').children[0], V.dice[0]); steen($('#dobbel').children[1], V.dice[1]);
+  $('#log').innerHTML = V.log.length ? V.log.slice(-5).reverse().map(t => '<div>' + esc(t) + '</div>').join('') : '<div>Hier lees je straks wat er gebeurt.</div>';
+}
+
+const rondeTekst = kort => V.phase === 'end' ? 'Klaar' : !('ronde' in V) ? '' : laatsteRonde(V) ? 'Laatste ronde' : 'Ronde ' + V.ronde + (V.maxRondes > 0 ? (kort ? '/' : ' van ') + V.maxRondes : '');
+function tekenBalk(spelend) {
+  $('#rondeKnop').innerHTML = esc(rondeTekst(true)) + (spelend && keerHuur(V) > 1 ? '<small>huur ' + keerHuur(V) + 'x</small>' : '');
+  $('#rondeKnop').classList.toggle('hidden', !rondeTekst(true));
+  const g = spelend ? gebeurtenisVan(V) : null;
+  $('#gebLabel').classList.toggle('hidden', !g);
+  if (g) $('#gebLabel').innerHTML = pl(g.ico) + '<span>' + esc(g.naam) + '</span>';
+  $('#pot').innerHTML = pl('💝') + '<b>' + geld(V.pot || 0) + '</b>';
+  $('#pot').setAttribute('aria-label', 'Cadeaupot: ' + geld(V.pot || 0));
+  if (potGetoond !== V.pot) { if (potGetoond != null) fx($('#pot'), 'fx-tik', 700); potGetoond = V.pot; }
+  $('#mSub').textContent = [rondeTekst(), g ? g.naam : ''].filter(Boolean).join(' · ') || C.ondertitel;
+}
+// Tik op de ronde, de gebeurtenis of de pot: een korte uitleg.
+document.addEventListener('click', e => {
+  if (!V || !e.target.closest) return;
+  const g = gebeurtenisVan(V), pot = C.vakken.find(v => v.type === 'pot');
+  if (e.target.closest('#gebLabel') && g) toast(g.naam, g.tekst + ' Geldt tot het eind van ronde ' + V.ronde + '.');
+  else if (e.target.closest('#rondeKnop')) toast(rondeTekst(), V.maxRondes > 0 ? 'Na ronde ' + V.maxRondes + ' wint wie het meeste waard is: geld, plekken en ' + C.upgradeNaam + 's samen.' : 'We spelen door tot er één speler over is.');
+  else if (e.target.closest('#pot')) toast('Cadeaupot: ' + geld(V.pot || 0), 'Wie op ' + (pot ? pot.naam : 'het feestvak') + ' komt, wint de hele pot.');
+});
+
+function tekenSpelers(cur, spelend) {
+  const bak = $('#spelers');
+  bak.dataset.n = V.players.length;
+  bak.innerHTML = V.players.map((p, n) => {
+    const bezit = Object.values(V.owner).filter(o => o === p.id).length, t = mijnTroeven(p).length, aan = n === V.turn && spelend;
+    const extra = p.bankrupt ? 'failliet, kijkt mee' : !p.on ? 'verbinding kwijt' : p.skip ? 'afwasdienst' : bezit + (bezit === 1 ? ' plek' : ' plekken') + (t ? ' · ' + t + (t === 1 ? ' troef' : ' troeven') : '');
+    const teken1 = (e, zeg) => '<i title="' + zeg + '" aria-label="' + zeg + '" role="img">' + pl(e) + '</i>';
+    const staat = p.bankrupt ? '' : (p.skip ? teken1('🧽', 'afwasdienst') : '') + (p.vrij ? teken1('🎟️', 'vrijkaartje') : '') + (p.feest ? teken1('💃', 'dubbele huur') : '');
+    return '<button class="sp' + (aan ? ' aan' : '') + (p.bankrupt || !p.on ? ' weg' : '') + (p.id === me ? ' ik' : '') + '" data-bezit="' + esc(p.id) + '" style="--pk:' + KLEUREN[p.k] + '"' + (aan ? ' aria-current="true"' : '')
+      + ' aria-label="' + esc(p.name + (p.id === me ? ' (jij)' : '') + ', ' + geld(p.cash) + ', ' + extra + (aan ? ', aan de beurt' : '')) + '">'
+      + pion(p) + '<span class="n">' + esc(p.name) + '</span><span class="c' + (p.cash < 0 ? ' neg' : '') + '">' + geld(p.cash) + '</span><small>' + extra + '</small><span class="staat">' + staat + '</span></button>';
+  }).join('');
   // redenen van de laatste geldwijzigingen (V.fx), als die bij deze stand nieuw zijn
   const fxNieuw = V.fx && Array.isArray(V.fx.lijst) && V.fx.seq !== gezien.fx ? V.fx.lijst : null;
   if (V.fx) gezien.fx = V.fx.seq;
-  const kasNu = {};
+  const kasNu = {}, chip = id => bak.children[V.players.findIndex(p => p.id === id)];
+  let vlucht = 0;
   V.players.forEach((p, n) => {
     kasNu[p.id] = p.cash;
     if (kasGetoond[p.id] == null || kasGetoond[p.id] === p.cash) return;
     const delen = fxNieuw ? fxNieuw.filter(e => e.pid === p.id).map(e => e.d) : [];
-    geldFx($('#spelers').children[n], kasGetoond[p.id], p.cash, delen.reduce((t, d) => t + d, 0) === p.cash - kasGetoond[p.id] ? delen : null);
+    geldFx(bak.children[n], kasGetoond[p.id], p.cash, delen.reduce((t, d) => t + d, 0) === p.cash - kasGetoond[p.id] ? delen : null);
   });
+  if (fxNieuw && V.players.some(p => kasGetoond[p.id] != null && kasGetoond[p.id] !== p.cash)) fxNieuw.filter(e => e.d > 0 && vlucht < 5).forEach(e => { vlucht++; muntVlucht(e.van ? chip(e.van) : e.r === 'pot' ? $('#pot') : null, chip(e.pid)); });
   kasGetoond = kasNu;
-  // actiebalk: wie is er aan de beurt en wat moet JIJ nu doen
-  const mijnPlekken = ik ? Object.values(V.owner).filter(o => o === me).length : 0;
-  const BEZITKNOP = ik && !ik.bankrupt ? '<button class="sec" data-bezit>Mijn bezit (' + mijnPlekken + ')</button>' : '';
-  const afkoop = instelling('afkoop', 50);
-  const AFKOOPKNOP = ik && 'ronde' in V && ik.skip > 0 && !ik.bankrupt && ik.cash >= afkoop ? '<button class="sec" data-act="afkoop">Afwas afkopen (' + geld(afkoop) + ' in de cadeaupot)</button>' : '';
-  const extraKnoppen = ruil => '<div class="rij">' + BEZITKNOP + (ruil ? RUILKNOP : '') + '</div>' + AFKOOPKNOP;
-  let h = '';
-  if (V.phase === 'end') {
-    h = '<img class="sfeerbeeld" src="img/vak/trofee.webp" alt="" onerror="this.remove()">'
-      + '<div class="beurt winst"><b>' + esc(V.winner) + '</b> wint het spel!</div>'
-      + (Array.isArray(V.eind) && V.eind.length ? '<div class="hint" style="text-align:left"><b>Eindstand</b> (geld + plekken + ' + esc(C.upgradeNaam) + 's)'
-        + V.eind.map((r, n) => '<div>' + (n + 1) + '. ' + esc(r.name) + (r.id === me ? ' (jij)' : '') + ' · ' + (r.uit ? 'failliet' : geld(r.w)) + '</div>').join('') + '</div>' : '')
-      + (isHost ? '<button data-act="opnieuw">Nog een keer spelen</button>' : '<div class="hint">De spelleider kan een nieuw spel starten.</div>');
-  } else if (!ik) {
-    h = '<div class="beurt"><b>Je kijkt mee.</b></div><div class="hint">Je speelt in dit spel niet mee. ' + esc(cur.name) + ' is aan de beurt.</div>';
-  } else if (ik.bankrupt) {
-    h = '<div class="beurt">Je bent <b>failliet</b> en kijkt verder mee.</div><div class="hint">' + esc(cur.name) + ' is aan de beurt. Bij een volgend spel doe je gewoon weer mee.</div>';
-    if (isHost) h += '<button class="sec" data-act="force">Beurt van ' + esc(cur.name) + ' overslaan</button>';
-  } else if (!mijnBeurt) {
-    const wat = V.stage === 'veiling' ? 'Er loopt een veiling: je mag meebieden.' : V.stage === 'buy' ? 'Die denkt na over ' + esc(C.vakken[cur.pos].naam) + '.'
-      : V.stage === 'roll' ? 'Die mag nu gooien.' : 'Die rondt de beurt af.';
-    h = '<div class="beurt"><b>' + esc(cur.name) + '</b> is aan de beurt' + (cur.on ? '' : ' (verbinding kwijt)') + '</div>'
-      + '<div class="hint">' + wat + (ik.skip ? ' Jij hebt afwasdienst en slaat je volgende beurt over' + (AFKOOPKNOP ? ', tenzij je hem afkoopt.' : '.') : ' Jij hoeft nu niets te doen.') + '</div>' + extraKnoppen(false);
-    if (isHost) h += '<button class="sec" data-act="force">Beurt van ' + esc(cur.name) + ' overslaan</button>';
-  } else if (V.trade) {
-    h = '<div class="beurt">Wachten op antwoord van <b>' + esc((V.players.find(p => p.id === V.trade.to) || {}).name || '?') + '</b> op je ruilvoorstel</div><button class="sec" data-act="ruilnee">Voorstel intrekken</button>';
-  } else if (V.stage === 'roll') {
-    h = '<div class="beurt"><b>Jij bent aan de beurt!</b></div>'
-      + (V.doubles > 0 ? '<div class="hint">Je gooide dubbel: je mag nog een keer.</div>' : '')
-      + '<button data-act="roll">Gooi' + (schudAan ? ' (of schud je telefoon)' : ' de dobbelstenen') + '</button>' + extraKnoppen(true);
-  } else if (V.stage === 'veiling') {
-    h = '<div class="beurt">De veiling loopt…</div><div class="hint">Daarna gaat jouw beurt verder.</div>';
-  } else if (V.stage === 'buy') {
-    const v = C.vakken[ik.pos];
-    h = '<div class="beurt">Je staat op ' + pl(v.ico) + ' <b>' + esc(v.naam) + '</b>. Die is nog vrij.</div>'
-      + '<button data-act="buy">Koop voor ' + geld(v.prijs) + '</button><button class="sec" data-act="pass">Niet kopen (dan wordt hij geveild)</button>'
-      + '<div class="hint">Je hebt ' + geld(ik.cash) + '. Na het kopen houd je ' + geld(ik.cash - v.prijs) + ' over.</div>';
-  } else if (ik.cash < 0) {
-    const eiser = ik.schuld ? V.players.find(p => p.id === ik.schuld) : null, door = metRondes(V);
-    const kanNog = typeof verkoopWaarde !== 'function' || verkoopWaarde(V, me) + ik.cash >= 0;
-    h = '<div class="beurt">Je staat <b>' + geld(-ik.cash) + ' rood</b>' + ('schuld' in ik ? (eiser ? ' bij ' + esc(eiser.name) : ' bij de bank') : '') + '.</div>'
-      + '<div class="hint">' + (mijnPlekken ? 'Verkoop ' + esc(C.upgradeNaam) + 's of plekken via Mijn bezit, of ruil, tot je weer boven nul staat.' + (kanNog ? '' : ' Let op: ook als je alles verkoopt, kom je er niet uit. Alleen een goede ruil kan je nog redden.') : 'Je hebt niets meer om te verkopen. Probeer te ruilen, of geef op.') + '</div>'
-      + (door ? '<div class="hint">Geef je op, dan ' + (eiser ? 'gaan je plekken naar ' + esc(eiser.name) : 'komen je plekken weer vrij') + ' en begin je opnieuw met ' + geld(instelling('doorstart', 300)) + '.</div>' : '')
-      + extraKnoppen(true) + '<button class="rood" data-act="bankrupt">' + (door ? 'Ik geef op en begin opnieuw' : 'Ik geef op (failliet)') + '</button>';
-  } else {
-    h = '<div class="beurt"><b>Klaar met je beurt?</b></div><button data-act="end">Beurt klaar</button>'
-      + '<div class="hint">' + (ik.skip ? 'Je hebt afwasdienst: je slaat je volgende beurt over. ' : '') + 'Je kunt eerst nog ' + esc(C.upgradeNaam) + 's ophangen (Mijn bezit) of ruilen.</div>' + extraKnoppen(true);
+  return fxNieuw;
+}
+// Muntjes die van de ene speler naar de andere vliegen (of van de pot naar de winnaar).
+function muntVlucht(van, naar) {
+  if (!van || !naar || rustig() || !document.body.animate) return;
+  const a = van.getBoundingClientRect(), b = naar.getBoundingClientRect();
+  if (!a.width || !b.width) return;
+  const x = a.left + a.width / 2, y = a.top + a.height / 2, dx = b.left + b.width / 2 - x, dy = b.top + b.height / 2 - y;
+  for (let n = 0; n < 6; n++) {
+    const m = document.createElement('i');
+    m.className = 'munt'; m.style.left = x + 'px'; m.style.top = y + 'px';
+    document.body.appendChild(m);
+    const zij = (n - 2.5) * 9, boog = 46 + n * 5;
+    m.animate([{ transform: 'translate(-50%,-50%) scale(.4)', opacity: 0 }, { transform: 'translate(calc(-50% + ' + (dx / 2 + zij) + 'px),calc(-50% + ' + (dy / 2 + boog) + 'px)) scale(1.1)', opacity: 1, offset: .5 }, { transform: 'translate(calc(-50% + ' + dx + 'px),calc(-50% + ' + dy + 'px)) scale(.6)', opacity: .2 }],
+      { duration: 760, delay: n * 55, easing: 'ease-in-out', fill: 'both' });
+    setTimeout(() => m.remove(), 1200);
   }
-  $('#actie').innerHTML = h;
-  tekenVakRegel(ik, cur);
-  document.title = (mijnBeurt ? '● Jij bent aan de beurt · ' : '') + C.titel;
-  // veiling: iedereen ziet hetzelfde venster en kan bieden
-  const au = V.auction, vv = $('#veiling');
-  if (au && spelend) {
-    const v = C.vakken[au.i], leider = V.players.find(p => p.id === au.leader);
-    const meedoen = ik && !ik.bankrupt && !au.uit.includes(me);
-    let kn;
-    if (!ik) kn = '<div class="hint">Je kijkt mee en kunt niet bieden.</div>';
-    else if (!meedoen) kn = '<div class="hint">Je doet niet (meer) mee met deze veiling. Even wachten tot de anderen klaar zijn.</div>';
-    else if (au.leader === me) kn = '<div><b>Jij hebt het hoogste bod.</b> Wachten op de anderen…</div>';
-    else kn = '<div>Hoeveel bied je erbovenop?</div><div class="rij">' + [10, 50, 100].map(n => '<button data-act="bod" data-n="' + n + '" ' + (au.bid + n > ik.cash ? 'disabled' : '') + ' aria-label="Bied ' + esc(geld(au.bid + n)) + '">+' + n + '</button>').join('') + '</div>'
-      + '<button class="sec" data-act="veilpas">Ik pas</button>';
-    const wachten = V.players.filter(p => !p.bankrupt && !au.uit.includes(p.id) && p.id !== au.leader).map(p => p.name);
-    vv.innerHTML = '<div class="venster"><img class="sfeerbeeld" src="img/vak/hamer.webp" alt="" onerror="this.remove()"><div class="kop" style="' + (v.groep ? 'background:' + C.groepen[v.groep].kleur : '') + '">Veiling: ' + pl(v.ico) + ' ' + esc(v.naam) + '</div><div class="in">'
-      + '<div>Normale prijs: ' + geld(v.prijs) + (ik ? ' · jij hebt ' + geld(ik.cash) : '') + '</div>'
-      + '<div class="bod" role="status"><b>' + (au.bid ? geld(au.bid) : 'Nog geen bod') + '</b>' + (leider ? ' door ' + esc(leider.name) + (leider.id === me ? ' (jij)' : '') : '') + '</div>'
-      + kn
-      + '<div class="hint">' + (wachten.length ? 'Nog aan zet: ' + esc(wachten.join(', ')) + '. Wie het hoogste bod heeft als de rest past, krijgt de plek.' : '') + '</div>'
-      + '<div class="hint" id="veilTel" role="timer"></div>'
-      + (isHost ? '<button class="sec" data-act="force">Veiling nu afronden (spelleider)</button>' : '') + '</div></div>';
-    venster(vv, true);
-    if (bodGetoond !== au.i + '/' + au.bid) { if (bodGetoond != null && au.bid) fx(vv.querySelector('.bod'), 'fx-pop', 600); bodGetoond = au.i + '/' + au.bid; }
-    veilTik();
-  } else { venster(vv, false); bodGetoond = null; }
-  // ruilvoorstel voor mij?
-  const tr = V.trade, rv = $('#ruilVraag');
-  if (tr && tr.to === me && spelend) {
-    const van = (V.players.find(p => p.id === tr.from) || {}).name || '?';
-    rv.innerHTML = '<div class="venster"><div class="kop">Ruilvoorstel van ' + esc(van) + '</div><div class="in">'
-      + '<div><b>Jij krijgt:</b> ' + esc(ruilTekst(tr.give, tr.mg)) + '</div><div><b>Jij geeft:</b> ' + esc(ruilTekst(tr.get, tr.mv)) + '</div>'
-      + '<button data-act="ruilja">Akkoord, ruilen</button><button class="sec" data-act="ruilnee">Nee, bedankt</button></div></div>';
-    venster(rv, true);
-  } else venster(rv, false);
-  if (!mijnBeurt || V.trade) venster($('#ruilModal'), false);
-  if (openVak != null) tekenVak();
-  if (!$('#bezitModal').classList.contains('hidden')) tekenBezit();
-  if (!$('#logModal').classList.contains('hidden')) tekenLog();
-  meldNieuws(ik, cur, mijnBeurt, fxNieuw);
-  plaatsMeldingen();
+}
+// Laat een bedrag optellen of aftellen en zwevende bedragen ("+200", "-50") bij de speler zien.
+// 'delen' zijn de losse bedragen uit S.fx (bijv. +200 van Start en -24 huur); zonder lijstje zweeft alleen het verschil.
+function geldFx(chip, van, naar, delen) {
+  const el = chip && chip.querySelector('.c');
+  if (!el || rustig()) return;
+  const plus = naar > van, t0 = Date.now(), duur = 700;
+  fx(chip, plus ? 'flits-plus' : 'flits-min', 1200);
+  el.textContent = geld(van);
+  const t = setInterval(() => {
+    const f = Math.min(1, (Date.now() - t0) / duur);
+    if (!el.isConnected) return clearInterval(t);
+    el.textContent = geld(Math.round(van + (naar - van) * (1 - Math.pow(1 - f, 3))));
+    if (f >= 1) { clearInterval(t); el.classList.toggle('neg', naar < 0); }
+  }, 40);
+  const r = el.getBoundingClientRect();
+  (delen && delen.length ? delen.slice(0, 3) : [naar - van]).forEach((d, n) => setTimeout(() => {
+    const z = document.createElement('span');
+    z.className = 'zweef ' + (d > 0 ? 'plus' : 'min'); z.setAttribute('aria-hidden', 'true');
+    z.textContent = (d > 0 ? '+' : '-') + geld(Math.abs(d));
+    z.style.left = Math.min(window.innerWidth - 44, Math.max(44, r.left + r.width / 2)) + 'px'; z.style.top = r.bottom + 'px';
+    document.body.appendChild(z);
+    setTimeout(() => z.remove(), 1500);
+  }, n * 450));
 }
 
-// Op een smal bord (telefoon) staan er geen namen en prijzen in de vakken. Daarom staat onder het bord een vaste regel
-// met het vak waar je pion staat, of het vak dat je net aantikte. Tik je op de regel, dan opent het vakvenster.
-let kijkVak = null, kijkBij = '';
-function tekenVakRegel(ik, cur) {
-  const el = $('#vakRegel');
-  if (!el || !V) return;
-  const sleutel = V.turn + '/' + V.rollSeq + '/' + V.phase;
-  if (sleutel !== kijkBij) { kijkBij = sleutel; kijkVak = null; }      // na een worp of een nieuwe beurt weer je eigen vak
-  const wie = ik && !ik.bankrupt ? ik : cur;
-  const i = kijkVak != null ? kijkVak : wie ? wie.pos : null, v = i != null ? C.vakken[i] : null;
-  if (!v) { el.classList.add('hidden'); return; }
-  const o = V.owner[i], eig = o != null ? V.players.find(p => p.id === o) : null;
-  const kop = kijkVak != null ? 'Aangetikt' : wie === ik ? 'Je staat op' : wie.name + ' staat op';
-  let rest = '';
-  if (v.prijs) rest = o == null ? ' · ' + geld(v.prijs) + ' · vrij' : ' · van ' + (o === me ? 'jou' : eig ? eig.name : '?') + ' · huur ' + geld(huur(V, i));
-  else if (v.type === 'belasting' && v.bedrag) rest = ' · betaal ' + geld(v.bedrag);
-  el.innerHTML = '<span>' + esc(kop) + ':</span> <b>' + pl(v.ico) + ' ' + esc(v.naam) + '</b>' + esc(rest);
-  el.dataset.vak = i; el.classList.remove('hidden');
-  el.setAttribute('aria-label', kop + ': ' + v.naam + rest + '. Tik voor details.');
+// ---- het paneel onderin: wie is er aan de beurt en wat moet JIJ nu doen. Altijd dezelfde plek: links je bezit,
+// in het midden de hoofdactie, rechts ruilen. Zo hoef je nooit te zoeken.
+const ICO = {
+  ruil: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h13l-3.500-3.500M20 16H7l3.500 3.500" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+heel: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  zoek: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.500 4a6.500 6.500 0 1 1 0 13a6.500 6.500 0 0 1 0-13M15.500 15.500L20 20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+};
+let beurtSinds = { sleutel: '', t: 0 };
+const lang = () => Date.now() - beurtSinds.t > 45000;      // wie erg lang wacht: de spelleider krijgt een knop om over te slaan
+function tekenActie(ik, cur, mijnBeurt) {
+  const sleutel = V.turn + '/' + V.stage + '/' + V.rollSeq;
+  if (sleutel !== beurtSinds.sleutel) beurtSinds = { sleutel, t: Date.now() };
+  const plekken = ik ? Object.values(V.owner).filter(o => o === me).length : 0, afkoop = instelling('afkoop', 50), up = esc(C.upgradeNaam);
+  const kanAfkopen = ik && 'ronde' in V && ik.skip > 0 && !ik.bankrupt && ik.cash >= afkoop && V.phase === 'play';
+  const AFKOOP = kanAfkopen ? '<button class="sec klein" data-act="afkoop">Afwas afkopen (' + geld(afkoop) + ')</button>' : '';
+  const OVERSLAAN = isHost && !mijnBeurt && (lang() || !cur.on) ? '<button class="sec klein" data-act="force">' + esc(cur.name) + ' overslaan</button>' : '';
+  const knop = (act, tekst, klas) => '<button class="hoofd ' + (klas || '') + '" data-act="' + act + '">' + tekst + '</button>';
+  const wacht = tekst => '<div class="hoofd wacht">' + tekst + '</div>';
+  let kop = '', hint = '', sub = '', groot = '', ruilen = false;
+  if (V.phase === 'end') {
+    kop = esc(V.winner) + ' wint het spel!'; groot = '<button class="hoofd" data-einde>Toon het podium</button>';
+  } else if (V.mini) {
+    kop = 'Minispel'; hint = 'Iedereen doet mee.'; groot = wacht('Het minispel is bezig');
+  } else if (!ik) {
+    kop = 'Je kijkt mee'; hint = esc(cur.name) + ' is aan de beurt.'; groot = wacht(pion(cur) + esc(cur.name) + ' is aan zet');
+  } else if (ik.bankrupt) {
+    kop = 'Je bent failliet'; hint = 'Je kijkt verder mee. Bij een volgend spel doe je gewoon weer mee.'; groot = wacht(pion(cur) + esc(cur.name) + ' is aan zet'); sub = OVERSLAAN;
+  } else if (!mijnBeurt) {
+    kop = esc(cur.name) + ' is aan de beurt';
+    hint = !cur.on ? 'Die is de verbinding kwijt.' : V.stage === 'veiling' ? 'Er loopt een veiling: je mag meebieden.' : V.stage === 'buy' ? 'Die denkt na over ' + esc(C.vakken[cur.pos].naam) + '.' : V.stage === 'roll' ? 'Die mag nu gooien.' : 'Die rondt de beurt af.';
+    if (ik.skip) hint = 'Jij hebt afwasdienst en slaat je volgende beurt over.';
+    groot = wacht(pion(cur) + 'Even wachten op ' + esc(cur.name)); sub = AFKOOP + OVERSLAAN;
+  } else if (kies) {
+    const t = troefInfo(kies.id), i = kies.keus;
+    kop = esc(t.naam); hint = i == null ? 'Tik op een oplichtende plek op het bord of kies hieronder.' : 'Gekozen: <b>' + esc(C.vakken[i].naam) + '</b>' + doelExtra(kies.id, i);
+    sub = '<div class="keuzes">' + kies.doelen.map(d => '<button class="sec klein' + (d === i ? ' aan' : '') + '" data-doel="' + d + '">' + pl(C.vakken[d].ico) + esc(kortNaam(C.vakken[d])) + '</button>').join('') + '</div>';
+    groot = '<button class="hoofd" data-speeltroef ' + (i == null ? 'disabled' : '') + '>Speel ' + esc(t.naam) + '</button>';
+  } else if (V.trade) {
+    kop = 'Je voorstel ligt bij ' + esc((V.players.find(p => p.id === V.trade.to) || {}).name || '?'); hint = 'Even wachten op ja of nee.';
+    groot = '<button class="hoofd sec" data-act="ruilnee">Voorstel intrekken</button>';
+  } else if (V.stage === 'roll') {
+    ruilen = true;
+    kop = V.doubles > 0 ? 'Dubbel! Nog een keer' : 'Jij bent aan de beurt';
+    hint = ik.keuze ? 'Je stenen vallen straks op ' + ik.keuze + '.' : V.log.length && /gooit nog een keer$/.test(V.log[V.log.length - 1]) ? 'Je Toegift: gooi nog een keer.' : '';
+    groot = knop('roll', pl('🎲') + 'Gooi' + (schudAan ? '<small>of schud</small>' : ''), 'gooi');
+  } else if (V.stage === 'veiling') {
+    kop = 'De veiling loopt'; hint = 'Daarna gaat jouw beurt verder.'; groot = wacht('Even wachten');
+  } else if (V.stage === 'buy') {
+    const v = C.vakken[ik.pos], prijs = koopPrijs(V, ik.pos);
+    kop = esc(v.naam) + ' is vrij'; hint = 'Je hebt ' + geld(ik.cash) + ' en houdt ' + geld(ik.cash - prijs) + ' over.';
+    sub = '<button class="sec klein" data-act="pass">Niet kopen: laat hem veilen</button>';
+    groot = knop('buy', 'Koop voor ' + geld(prijs));
+  } else if (ik.cash < 0) {
+    const eiser = ik.schuld ? V.players.find(p => p.id === ik.schuld) : null, door = metRondes(V), kanNog = verkoopWaarde(V, me) + ik.cash >= 0;
+    ruilen = true;
+    kop = '<span class="neg">Je staat ' + geld(-ik.cash) + ' rood</span>';
+    hint = (eiser ? 'Je bent het ' + esc(eiser.name) + ' schuldig. ' : '') + (plekken ? 'Verkoop iets of ruil tot je boven nul staat.' + (kanNog ? '' : ' Alles verkopen is niet genoeg: alleen een goede ruil redt je nog.') : 'Je hebt niets te verkopen. Ruil, of geef op.')
+      + (door ? ' Wie opgeeft, begint opnieuw met ' + geld(instelling('doorstart', 300)) + '.' : '');
+    sub = '<button class="rood klein" data-act="bankrupt">' + (door ? 'Opgeven en opnieuw beginnen' : 'Ik geef op (failliet)') + '</button>';
+    groot = plekken ? '<button class="hoofd" data-bezit>Verkopen</button>' : wacht('Niets te verkopen');
+  } else {
+    ruilen = true;
+    kop = 'Nog iets doen?'; hint = ik.skip ? 'Je hebt afwasdienst: je slaat je volgende beurt over.' : 'Hang ' + up + 's op, ruil of speel een troef.';
+    sub = AFKOOP; groot = knop('end', 'Beurt klaar');
+  }
+  if (!hint && ik) { const v = C.vakken[ik.pos]; hint = '<button class="plekknop" data-vak="' + ik.pos + '">' + pl(v.ico) + '<span><small>Je staat op</small><b>' + esc(v.naam) + '</b></span></button>'; }
+  const h = '<div class="tekst"><div class="beurt">' + kop + '</div>' + (hint ? '<div class="hint">' + hint + '</div>' : '') + '</div>'
+    + (sub ? '<div class="sub">' + sub + '</div>' : '')
+    + '<div class="rijtje">' + (kies ? '<button class="zijknop" data-kiesstop aria-label="Annuleren"><span class="kruis">✕</span><small>Terug</small></button>'
+      : '<button class="zijknop" data-bezit ' + (ik && !ik.bankrupt ? '' : 'disabled') + ' aria-label="Mijn bezit, ' + plekken + ' plekken">' + pl('🏠') + (plekken ? '<i>' + plekken + '</i>' : '') + '<small>Bezit</small></button>')
+    + groot + '<button class="zijknop" id="bRuil" ' + (ruilen && mijnBeurt ? '' : 'disabled') + '>' + ICO.ruil + '<small>Ruilen</small></button></div>';
+  const el = $('#actie');
+  if (el.dataset.h !== h) { el.innerHTML = h; el.dataset.h = h; } else el.querySelectorAll('[data-wacht]').forEach(b => { b.disabled = false; delete b.dataset.wacht; });
 }
-// het bord is 'smal' onder 520 px: dan toont style.css alleen iconen in de vakken en komt de regel hierboven in beeld
-function meetBord() {
-  const b = $('#bord').clientWidth;
-  document.body.classList.toggle('smalbord', b > 0 && b < 520);
+setInterval(() => { if (V && V.phase === 'play' && isHost && !bezigMetRol && !kies && lang()) tekenActie(V.players.find(p => p.id === me), V.players[V.turn], V.players[V.turn].id === me); }, 5000);
+
+// Je troeven als kaartjes in de hand. Een kaartje dat je nu mag spelen, steekt omhoog.
+function tekenHand(ik) {
+  const h = ik && !ik.bankrupt && V.phase === 'play' ? mijnTroeven(ik).slice(0, 5).map((id, n) => {
+    const t = troefInfo(id), mag = magTroefNu(id);
+    return '<button class="kaartje-troef' + (mag ? ' mag' : '') + (kies && kies.id === id ? ' kies' : '') + '" data-troef="' + n + '" aria-label="Troef: ' + esc(t.naam) + (mag ? ', nu te spelen' : '') + '">' + pl(t.ico) + '<b>' + esc(t.naam) + '</b></button>';
+  }).join('') : '';
+  const el = $('#hand');
+  if (el.dataset.h !== h) { const meer = (h.match(/data-troef/g) || []).length > (el.dataset.h || '').split('data-troef').length - 1 && el.dataset.h != null; el.innerHTML = h; el.dataset.h = h; if (meer) fx(el.lastElementChild, 'fx-plop', 600); }
+  el.classList.toggle('hidden', !h);
 }
-if (window.ResizeObserver) new ResizeObserver(meetBord).observe($('#bord'));
-window.addEventListener('resize', meetBord);
+
+// De plek die te koop is, als kaartje boven het bord. Iedereen ziet hem; alleen wie aan de beurt is kan kopen (in het paneel).
+function tekenKoopkaart(cur, spelend) {
+  const el = $('#koopkaart'), aan = spelend && V.stage === 'buy' && !!C.vakken[cur.pos], i = cur.pos, v = C.vakken[i];
+  if (!aan) { el.classList.add('hidden'); el.dataset.h = ''; return; }
+  const prijs = koopPrijs(V, i), g = v.groep ? C.groepen[v.groep].kleur : '#cfd6e4';
+  const zelfde = v.groep ? C.vakken.map((w, j) => j).filter(j => C.vakken[j].groep === v.groep) : [];
+  const h = '<div class="kk-kop" style="--g:' + g + '">' + pl(v.ico) + '<b>' + esc(v.naam) + '</b></div><div class="kk-in"><div><small>Prijs</small><b>' + geld(prijs) + '</b>' + (prijs !== v.prijs ? '<s>' + geld(v.prijs) + '</s>' : '') + '</div><div><small>Huur</small><b>' + geld(v.huur || C.specialHuur[0]) + '</b></div>'
+    + (zelfde.length ? '<div><small>Deze kleur</small><span class="stippen">' + zelfde.map(j => '<i style="--o:' + (V.owner[j] != null ? kleurVan(V.owner[j]) : '#0000') + '" class="' + (j === i ? 'dit' : '') + '"></i>').join('') + '</span></div>' : '') + '</div>';
+  el.classList.toggle('mijn', cur.id === me);
+  if (el.dataset.h !== h) { el.innerHTML = h; el.dataset.h = h; }
+  if (el.classList.contains('hidden')) { el.classList.remove('hidden'); fx(el, 'fx-op', 500); geluid('kaart'); }
+}
+
+// Tv-stand: groot en van een afstand leesbaar wat er gebeurt.
+function tekenTv(cur, spelend) {
+  const wat = V.phase === 'end' ? '' : V.mini ? 'Kijk op je telefoon en speel mee.' : V.stage === 'veiling' ? 'Er loopt een veiling.' : V.stage === 'buy' ? 'denkt na over ' + C.vakken[cur.pos].naam : V.stage === 'roll' ? 'mag gooien' : 'rondt de beurt af';
+  $('#tvNu').innerHTML = '<div class="tv-wie">' + (V.phase === 'end' ? esc(V.winner) + ' wint!' : V.mini ? 'Minispel!' : pion(cur) + '<b>' + esc(cur.name) + '</b>') + '</div><div class="tv-wat">' + esc(wat) + '</div>'
+    + '<div class="tv-log">' + V.log.slice(-4).reverse().map(t => '<div>' + esc(t) + '</div>').join('') + '</div>';
+}
+
+// ---- einde: het podium
+let eindeDicht = false, eindeGetoond = '';
+function eindstand() {
+  if (Array.isArray(V.eind) && V.eind.length) return V.eind;
+  return V.players.map(p => ({ id: p.id, name: p.name, w: p.bankrupt ? 0 : vermogen(V, p.id), uit: p.bankrupt })).sort((a, b) => (b.name === V.winner) - (a.name === V.winner) || a.uit - b.uit || b.w - a.w);
+}
+function tekenEinde() {
+  const el = $('#einde'), aan = V.phase === 'end' && !eindeDicht;
+  if (V.phase !== 'end') { eindeGetoond = ''; eindeDicht = false; }
+  const nieuw = aan && el.classList.contains('hidden');
+  el.classList.toggle('hidden', !aan);
+  if (!aan) return;
+  const l = eindstand(), wie = r => V.players.find(p => p.id === r.id) || { k: 0 };
+  const trede = (r, n) => r ? '<div class="trede t' + n + '"><div class="wie">' + pion(wie(r)) + '<b>' + esc(r.name) + '</b><span>' + (r.uit ? 'failliet' : geld(r.w)) + '</span></div><div class="blok">' + n + '</div></div>' : '';
+  const h = '<div class="ein">' + '<img class="beker" src="img/vak/trofee.webp" alt=""><h2>' + esc(V.winner) + ' wint!</h2><p>' + (l[0] && l[0].id === me ? 'Gefeliciteerd, jij bent de feestkoning.' : 'Wie het meeste waard is, wint: geld, plekken en ' + esc(C.upgradeNaam) + 's samen.') + '</p>'
+    + '<div class="podium">' + trede(l[1], 2) + trede(l[0], 1) + trede(l[2], 3) + '</div>'
+    + (l.length > 3 ? '<ol class="rest" start="4">' + l.slice(3).map((r, n) => '<li><span>' + (n + 4) + '</span>' + pion(wie(r)) + '<b>' + esc(r.name) + '</b><span>' + (r.uit ? 'failliet' : geld(r.w)) + '</span></li>').join('') + '</ol>' : '')
+    + (isHost ? '<button data-act="opnieuw">Nog een keer spelen</button>' : '<div class="hint">De spelleider kan een nieuw spel starten.</div>') + '<button class="sec" data-eindedicht>Bekijk het bord</button></div>';
+  if (eindeGetoond !== h) { el.innerHTML = h; eindeGetoond = h; }
+  if (nieuw) { fx(el, 'fx-vervaag', 500); if (bord) { try { bord.feest(); } catch (e) {} } }
+}
+document.addEventListener('click', e => {
+  if (e.target.closest('[data-eindedicht]')) { eindeDicht = true; teken(); }
+  else if (e.target.closest('[data-einde]')) { eindeDicht = false; teken(); }
+});
+
+// ---- minispel: het hele scherm, op elk toestel tegelijk. De spelleider bewaakt de klok.
+let miniUitslag = 0;
+let miniGetoond = null, miniKlok = { seq: 0, eind: 0, verder: 0 };
+function tekenMini(m) {
+  const el = $('#mini');
+  if (!m) {
+    if (miniGetoond != null) { miniGetoond = null; if (window.Minispel) { try { Minispel.weg($('#miniIn')); } catch (e) {} } $('#miniIn').innerHTML = ''; }
+    el.classList.add('hidden'); return;
+  }
+  const nieuw = miniGetoond !== m.seq, ik = V.players.find(p => p.id === me && !p.bankrupt);
+  if (nieuw) { if (miniGetoond != null && window.Minispel) { try { Minispel.weg($('#miniIn')); } catch (e) {} } $('#miniIn').innerHTML = ''; miniGetoond = m.seq; geluid('mini'); tril([50, 40, 50, 40, 120]); fx(el, 'fx-vervaag', 500); }
+  if (m.uitslag && miniUitslag !== m.seq) { miniUitslag = m.seq; const u = m.uitslag.find(x => x.pid === me); geluid(u && u.prijs ? 'win' : 'ronde'); }
+  el.classList.remove('hidden');
+  if (isHost && miniKlok.seq !== m.seq) miniKlok = { seq: m.seq, eind: Date.now() + (m.duur + 3) * 1000, verder: 0 };
+  if (isHost && m.uitslag && !miniKlok.verder) miniKlok.verder = Date.now() + 25000;
+  const opties = { ik: ik ? me : null, spelers: V.players, kleuren: KLEUREN, host: isHost,
+    klaar: score => doe({ t: 'mini', seq: m.seq, score: Math.max(0, Math.min(100, Math.round(+score || 0))) }), verder: () => doe({ t: 'miniverder', seq: m.seq }) };
+  if (window.Minispel) { try { Minispel.toon($('#miniIn'), m, opties); return; } catch (e) { console.error(e); } }
+  // minispel.js ontbreekt of hapert: laat zien wie er klaar is, zodat het spel nooit blijft hangen
+  $('#miniIn').innerHTML = '<div class="mininood"><h2>Minispel</h2>' + (m.uitslag ? '<ol>' + m.uitslag.map(u => '<li>' + esc((V.players.find(p => p.id === u.pid) || {}).name || '?') + ': ' + u.score + (u.prijs ? ' · +' + geld(u.prijs) : '') + '</li>').join('') + '</ol>' + (isHost ? '<button data-miniverder>Verder</button>' : '<p>De spelleider gaat zo verder.</p>')
+    : '<p>Dit minispel kan op jouw toestel niet geladen worden. Even wachten op de anderen.</p>') + '</div>';
+}
+document.addEventListener('click', e => { if (e.target.closest('[data-miniverder]') && V && V.mini) doe({ t: 'miniverder', seq: V.mini.seq }); });
+setInterval(() => {      // alleen bij de spelleider: tijd om, of de uitslag staat er al een tijd
+  if (!isHost || !S || !S.mini || miniKlok.seq !== S.mini.seq) return;
+  if (!S.mini.uitslag && Date.now() > miniKlok.eind) { miniKlok.eind = Date.now() + 3000; doe({ t: 'miniklaar', seq: S.mini.seq }); }
+  else if (S.mini.uitslag && miniKlok.verder && Date.now() > miniKlok.verder) { miniKlok.verder = Date.now() + 5000; doe({ t: 'miniverder', seq: S.mini.seq }); }
+}, 300);
+
+// ---- troeven spelen
+// kies: er wordt een doel op het bord gekozen voor een troef. Het paneel onderin toont dan de keuze.
+let kies = null, troefKeus = null;
+const doelExtra = (id, i) => id === 'uitkoop' ? ' voor ' + geld(uitkoopPrijs(i)) + ' van ' + esc((V.players.find(p => p.id === V.owner[i]) || {}).name || '?') : id === 'losknoop' ? ' van ' + esc((V.players.find(p => p.id === V.owner[i]) || {}).name || '?') : id === 'taxi' ? ', kost ' + geld(koopPrijs(V, i)) : '';
+function tekenTroef() {
+  const ik = V.players.find(p => p.id === me), hand = mijnTroeven(ik), mijnBeurt = !!ik && V.phase === 'play' && V.players[V.turn].id === me;
+  if (!ik || !hand.length) return venster($('#troefModal'), false);
+  if (troefKeus == null || troefKeus >= hand.length) troefKeus = 0;
+  const id = hand[troefKeus], t = troefInfo(id), mag = magTroefNu(id), doelen = mag && t.doel ? doelenVan(id) : [];
+  const wanneer = { voor: 'Speel hem voor je worp.', na: 'Speel hem na je worp.', altijd: 'Speel hem in je eigen beurt.' }[t.wanneer] || '';
+  let knop;
+  if (!mag) knop = '<div class="hint midden">' + (!mijnBeurt ? wanneer + ' Je bent nu niet aan de beurt.' : V.troefOp ? 'Je hebt deze beurt al een troef gespeeld.' : (t.wanneer === 'voor' && V.stage !== 'roll') || (t.wanneer === 'na' && V.stage !== 'done') ? wanneer : 'Deze troef heeft nu geen doel.') + '</div>';
+  else if (t.doel === 'speler') knop = '<div class="vraagkop">Op wie?</div><div class="keuzelijst">' + doelen.map(d => { const p = V.players.find(q => q.id === d); return p ? '<button class="sec" data-speel="' + esc(d) + '">' + pion(p) + esc(p.name) + '</button>' : ''; }).join('') + '</div>';
+  else if (t.doel === 'getal') knop = '<div class="vraagkop">Hoeveel wil je gooien?</div><div class="getallen">' + doelen.map(d => { const w = C.vakken[(ik.pos + d) % N]; return '<button class="sec" data-speel="' + d + '" aria-label="' + d + ': ' + esc(w.naam) + '"><b>' + d + '</b>' + pl(w.ico) + '</button>'; }).join('') + '</div><div class="hint midden">Onder elk getal zie je waar je dan uitkomt.</div>';
+  else if (t.doel === 'vak') knop = '<button data-kiesvak>Kies een plek op het bord</button>';
+  else knop = '<button data-speel="">Speel deze troef</button>';
+  $('#troefIn').innerHTML = '<div class="kop">Mijn troeven</div><div class="in">'
+    + (hand.length > 1 ? '<div class="troefrij" role="tablist">' + hand.map((x, n) => '<button class="kaartje-troef' + (n === troefKeus ? ' aan' : '') + (magTroefNu(x) ? ' mag' : '') + '" role="tab" aria-selected="' + (n === troefKeus) + '" data-kiestroef="' + n + '">' + pl(troefInfo(x).ico) + '<b>' + esc(troefInfo(x).naam) + '</b></button>').join('') + '</div>' : '')
+    + troefKaart(id, 'midden') + knop + '<button class="sec" data-dicht="troefModal">Bewaren voor later</button></div>';
+}
+function speelTroef(id, doel) {
+  const t = troefInfo(id), a = { t: 'troef', id };
+  if (t.doel) a.doel = t.doel === 'speler' ? doel : +doel;
+  venster($('#troefModal'), false); stopKiezen(true);
+  doe(a);
+}
+function begintKiezen(id) {
+  kies = { id, doelen: doelenVan(id), keus: null };
+  venster($('#troefModal'), false);
+  if (bord) { bord.kijk('overzicht'); bord.markeer(kies.doelen); }
+  teken();
+}
+function stopKiezen(stil) {
+  if (!kies) return;
+  kies = null; if (bord) { bord.markeer([]); kijkRust(); }
+  if (!stil) teken();
+}
+// Een tik op een vak, op het 3D-bord of op het platte bord.
+function tikVak(i) {
+  if (!V || V.phase === 'lobby' || !C.vakken[i]) return;
+  if (kies) {
+    if (!kies.doelen.includes(i)) { geluid('nee'); return; }
+    kies.keus = i; geluid('tik'); tril(12);
+    if (bord) bord.markeer([i]);
+    return teken();
+  }
+  geluid('tik'); openVak = i; tekenVak();
+}
+document.addEventListener('click', e => {
+  const q = s => e.target.closest(s);
+  let b;
+  if ((b = q('[data-troef]'))) { troefKeus = +b.dataset.troef; if (kies) stopKiezen(); if (bezigMetRol) return; tekenTroef(); return venster($('#troefModal'), true); }
+  if ((b = q('[data-kiestroef]'))) { troefKeus = +b.dataset.kiestroef; return tekenTroef(); }
+  if (q('[data-kiesstop]')) return stopKiezen();
+  if ((b = q('[data-doel]'))) return tikVak(+b.dataset.doel);
+  if (q('[data-speeltroef]')) { if (kies && kies.keus != null) speelTroef(kies.id, kies.keus); return; }
+  const ik = V && V.players.find(p => p.id === me), id = ik && mijnTroeven(ik)[troefKeus];
+  if (q('[data-kiesvak]') && id) return begintKiezen(id);
+  if ((b = q('[data-speel]')) && id && magTroefNu(id)) speelTroef(id, b.dataset.speel);
+});
+
+// ---- veiling: iedereen ziet hetzelfde venster en kan bieden
+function tekenVeiling(ik, spelend) {
+  const au = V.auction, vv = $('#veiling');
+  if (!au || !spelend) { venster(vv, false); bodGetoond = null; return; }
+  const v = C.vakken[au.i], leider = V.players.find(p => p.id === au.leader);
+  const meedoen = ik && !ik.bankrupt && !au.uit.includes(me);
+  let kn;
+  if (!ik) kn = '';
+  else if (!meedoen) kn = '<div class="hint midden">Jij bent eruit. Even wachten tot de anderen klaar zijn.</div>';
+  else if (au.leader === me) kn = '<div class="goedzo">Jij hebt het hoogste bod. Wachten op de anderen…</div>';
+  else kn = '<div class="rij biedknoppen">' + [10, 50, 100].map(n => '<button data-act="bod" data-n="' + n + '" ' + (au.bid + n > ik.cash ? 'disabled' : '') + ' aria-label="Bied ' + esc(geld(au.bid + n)) + '"><small>+' + n + '</small>' + geld(au.bid + n) + '</button>').join('') + '</div>'
+    + '<button class="sec" data-act="veilpas">Ik pas</button>';
+  const status = V.players.filter(p => !p.bankrupt).map(p => '<span class="bieder' + (p.id === au.leader ? ' leidt' : au.uit.includes(p.id) ? ' uit' : '') + '">' + pion(p) + esc(p.name) + '</span>').join('');
+  vv.innerHTML = '<div class="venster"><div class="kop" style="' + (v.groep ? '--g:' + C.groepen[v.groep].kleur : '') + '"><span class="kopico">' + pl('🔨') + '</span>Veiling: ' + esc(v.naam) + '</div><div class="in">'
+    + '<div class="bodvak"><div class="bodico">' + pl(v.ico) + '</div><div class="bod" role="status"><small>' + (leider ? 'Hoogste bod van ' + esc(leider.name) + (leider.id === me ? ' (jij)' : '') : 'Nog geen bod') + '</small><b>' + (au.bid ? geld(au.bid) : geld(0)) + '</b></div><div class="waarde"><small>Winkelprijs</small>' + geld(v.prijs) + (ik ? '<small>Jij hebt</small>' + geld(ik.cash) : '') + '</div></div>'
+    + '<div class="klokbalk"><i id="veilBalk"></i></div><div class="hint midden" id="veilTel" role="timer"></div>'
+    + kn + '<div class="bieders">' + status + '</div>'
+    + (isHost ? '<button class="stil" data-act="force">Veiling nu afronden (spelleider)</button>' : '') + '</div></div>';
+  if (vv.classList.contains('hidden')) geluid('hamer');
+  venster(vv, true);
+  if (bodGetoond !== au.i + '/' + au.bid) { if (bodGetoond != null && au.bid) { fx(vv.querySelector('.bod b'), 'fx-tik', 600); geluid('bod'); } bodGetoond = au.i + '/' + au.bid; }
+  veilTik();
+}
+const ruilKant = (lijst, bedrag) => lijst.map(i => '<div class="deed" style="--g:' + (C.vakken[i].groep ? C.groepen[C.vakken[i].groep].kleur : '#cfd6e4') + '">' + pl(C.vakken[i].ico) + '<span>' + esc(C.vakken[i].naam) + '</span></div>').join('') + (bedrag ? '<div class="deed geld">' + pl('💰') + '<span>' + geld(bedrag) + '</span></div>' : '') || '<div class="deed leeg">niets</div>';
+function tekenRuilVraag(spelend) {
+  const tr = V.trade, rv = $('#ruilVraag');
+  if (!tr || tr.to !== me || !spelend) return venster(rv, false);
+  const van = V.players.find(p => p.id === tr.from) || { name: '?', k: 0 };
+  rv.innerHTML = '<div class="venster"><div class="kop">' + pion(van) + ' ' + esc(van.name) + ' wil ruilen</div><div class="in">'
+    + '<div class="ruilkanten"><div><h4>Jij krijgt</h4>' + ruilKant(tr.give, tr.mg) + '</div><div><h4>Jij geeft</h4>' + ruilKant(tr.get, tr.mv) + '</div></div>'
+    + '<button data-act="ruilja">Akkoord, ruilen</button><button class="sec" data-act="ruilnee">Nee, bedankt</button></div></div>';
+  if (rv.classList.contains('hidden')) { geluid('beurt'); tril([60, 40, 60]); }
+  venster(rv, true);
+}
 
 // Veiling: gebeurt er een tijdje niets (geen bod, niemand past), dan rondt het toestel van de spelleider hem af.
 // De klok loopt bij de spelleider. Bij elke wijziging van de veiling staat in de stand hoeveel tellen er nog zijn
@@ -928,11 +1307,11 @@ function veilTik() {
   if (!veil.sig || !V || !V.auction || V.phase !== 'play') return;
   const over = Math.max(0, Math.ceil((veil.eind - Date.now()) / 1000)), el = $('#veilTel');
   const tekst = over > 0 ? 'Nog ' + over + (over === 1 ? ' tel' : ' tellen') + (V.auction.leader ? ', dan is hij verkocht.' : ' om te bieden.') : 'De veiling wordt afgerond…';
+  if ($('#veilBalk')) { $('#veilBalk').style.transform = 'scaleX(' + Math.min(1, Math.max(0, (veil.eind - Date.now()) / 1000 / veilDuur())).toFixed(3) + ')'; $('#veilBalk').classList.toggle('haast', over <= 5); }
   if (el && el.textContent !== tekst) { el.textContent = tekst; el.classList.toggle('haast', over > 0 && over <= 5); }
   if (isHost && over === 0 && S && S.auction && veilSig(S.auction) === veil.sig && !bezigMetRol) { veil = { sig: '', eind: 0 }; doe({ t: 'force' }); }
 }
 setInterval(veilTik, 250);
-
 // ---------------------------------------------------------------- vensters, bevestigen, toetsenbord
 // Opent of sluit een venster. Bij openen gaat de focus naar het venster, bij sluiten terug naar waar je was.
 function venster(el, open) {
@@ -941,7 +1320,6 @@ function venster(el, open) {
   el.classList.toggle('hidden', !open);
   if (open) {
     el.terugNaar = document.activeElement;
-    fx(el.querySelector('.venster'), 'fx-draai-in', 700);
     const eerst = el.querySelector('button:not([disabled]),select,input,[tabindex]');
     if (eerst) { try { eerst.focus({ preventScroll: true }); } catch (e) {} }
   } else {
@@ -966,21 +1344,22 @@ $('#vraagNee').onclick = () => { const el = $('#vraagModal'); if (el.antwoord) e
 function sluitBovenste() {
   const v = $('#vraagModal');
   if (!v.classList.contains('hidden')) { if (v.antwoord) v.antwoord(false); return true; }
-  for (const id of ['regelsModal', 'logModal', 'kaart', 'vakModal', 'ruilModal', 'bezitModal', 'nodigModal']) {
+  for (const id of ['regelsModal', 'logModal', 'kaart', 'vakModal', 'troefModal', 'ruilModal', 'bezitModal', 'plekkenModal', 'nodigModal', 'menuModal']) {
     const el = $('#' + id);
     if (el.classList.contains('hidden')) continue;
     if (id === 'vakModal') openVak = null;
-    if (id === 'kaart') { clearTimeout(toonKaart.t); kaartNr++; }
+    if (id === 'kaart') kaartNr++;
     if (id === 'nodigModal') { sluitNodig(); return true; }
     venster(el, false); return true;
   }
+  if (kies) { stopKiezen(); return true; }
   return false;
 }
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') { if (sluitBovenste()) e.preventDefault(); return; }
-  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('.vak,#log')) { e.preventDefault(); e.target.click(); return; }
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('.vak,#log,.kaart3')) { e.preventDefault(); e.target.click(); return; }
   if (e.key === 'Tab') {   // focus blijft binnen het bovenste venster
-    const open = [...document.querySelectorAll('.overlay:not(.hidden)')];
+    const open = [...document.querySelectorAll('.overlay:not(.hidden):not(.mee)')];
     if (!open.length) return;
     const top = open.find(x => x.id === 'vraagModal') || open[open.length - 1];
     const f = [...top.querySelectorAll('button:not([disabled]),select,input,a[href],[tabindex="0"]')].filter(x => x.offsetParent !== null);
@@ -998,44 +1377,76 @@ function toast(titel, tekst, soort) {
   const bak = $('#toasts'), win = /\bwin\b/.test(soort || '');
   if (!win && bak.querySelector('.win')) return;
   if (win) bak.textContent = '';
+  [...bak.children].forEach(x => { if (x.firstChild.textContent === String(titel)) x.remove(); });
   const el = document.createElement('div');
   el.className = 'toast' + (soort ? ' ' + soort : '');
   el.innerHTML = '<b>' + esc(titel) + '</b>' + (tekst ? '<span>' + esc(tekst) + '</span>' : '');
   while (bak.children.length >= 2) bak.firstChild.remove();
   bak.appendChild(el);
   plaatsMeldingen();
-  setTimeout(() => { el.classList.add('weg'); setTimeout(() => { el.remove(); plaatsMeldingen(); }, 450); }, win ? 6000 : tekst ? 5000 : 3200);
+  setTimeout(() => { el.classList.add('weg'); setTimeout(() => el.remove(), 350); }, win ? 6000 : tekst ? 4600 : 2600);
 }
-let geluidAan = localStorage.jubGeluid !== 'uit', audio = null;
+// Alle geluiden worden hier gemaakt, er is geen enkel geluidsbestand. Tonen klinken als speelgoed (marimba en belletjes),
+// ruis geeft het ratelen van de stenen, het schuiven van kaarten en de klap van de hamer.
+let geluidAan = localStorage.jubGeluid !== 'uit', audio = null, ruisBuf = null, uitgang = null;
 function geluid(soort) {
-  if (!geluidAan) return;
+  if (!geluidAan || document.hidden) return;
   try {
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-    audio = audio || new AC();
+    if (!audio) {
+      audio = new AC();
+      uitgang = audio.createDynamicsCompressor(); uitgang.connect(audio.destination);
+      ruisBuf = audio.createBuffer(1, audio.sampleRate, audio.sampleRate);
+      const r = ruisBuf.getChannelData(0); for (let i = 0; i < r.length; i++) r[i] = Math.random() * 2 - 1;
+    }
     if (audio.state === 'suspended') audio.resume();
-    if (audio.state !== 'running' && soort === 'stap') return;
-    const toon1 = (hz, start, duur, vol, vorm) => {
-      const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + start;
-      o.type = vorm || 'sine'; o.frequency.value = hz;
-      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + duur);
-      o.connect(g); g.connect(audio.destination); o.start(t); o.stop(t + duur + 0.02);
+    if (audio.state !== 'running' && (soort === 'stap' || soort === 'tik')) return;
+    const nu = audio.currentTime;
+    const toon1 = (hz, start, duur, vol, vorm, naar) => {
+      const o = audio.createOscillator(), g = audio.createGain(), t = nu + start;
+      o.type = vorm || 'sine'; o.frequency.setValueAtTime(hz, t); if (naar) o.frequency.exponentialRampToValueAtTime(naar, t + duur);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + duur);
+      o.connect(g); g.connect(uitgang); o.start(t); o.stop(t + duur + 0.02);
     };
-    if (soort === 'beurt') { toon1(660, 0, .18, .18); toon1(880, .16, .28, .18); }
-    else if (soort === 'plus') { toon1(880, 0, .1, .14); toon1(1320, .09, .22, .14); }
-    else if (soort === 'min') { toon1(330, 0, .16, .16, 'triangle'); toon1(220, .14, .3, .16, 'triangle'); }
-    else if (soort === 'stap') toon1(520, 0, .05, .05, 'triangle');
-    else if (soort === 'dobbel') [0, .09, .18, .27, .36, .5, .68].forEach((s, n) => toon1(180 + (n * 53) % 140, s, .05, .08, 'square'));
-    else if (soort === 'vlieg') [330, 440, 587, 784, 1047].forEach((hz, n) => toon1(hz, n * .09, .16, .09, 'triangle'));
-    else if (soort === 'land') { toon1(300, 0, .12, .14, 'triangle'); toon1(450, .08, .14, .1); }
-    else if (soort === 'win') [523, 659, 784, 1047].forEach((hz, n) => toon1(hz, n * .14, .3, .16));
-    else toon1(700, 0, .08, .1);
+    const bel = (hz, start, vol) => { toon1(hz, start, .5, vol); toon1(hz * 2.76, start, .16, vol * .35); };
+    const ruis = (start, duur, vol, hz, q) => {
+      const b = audio.createBufferSource(), f = audio.createBiquadFilter(), g = audio.createGain(), t = nu + start;
+      b.buffer = ruisBuf; f.type = 'bandpass'; f.frequency.value = hz; f.Q.value = q || 1;
+      g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + duur);
+      b.connect(f); f.connect(g); g.connect(uitgang); b.start(t, Math.random() * .5, duur + .02);
+    };
+    switch (soort) {
+      case 'tik': toon1(620, 0, .05, .06, 'triangle', 420); break;
+      case 'nee': toon1(190, 0, .12, .1, 'triangle', 150); break;
+      case 'beurt': bel(660, 0, .15); bel(880, .14, .16); break;
+      case 'plus': bel(988, 0, .1); bel(1319, .07, .12); bel(1568, .14, .08); break;
+      case 'min': toon1(330, 0, .16, .15, 'triangle'); toon1(220, .13, .3, .15, 'triangle'); break;
+      case 'stap': toon1(500 + Math.random() * 90, 0, .07, .07, 'triangle', 380); ruis(0, .025, .05, 1800); break;
+      case 'steen': ruis(0, .05, .2, 1500 + Math.random() * 1200, 2.5); toon1(200 + Math.random() * 140, 0, .05, .05, 'triangle'); break;
+      case 'dobbel': [0, .07, .15, .21, .3, .37, .48, .6, .76].forEach((s, n) => { ruis(s, .05, .3 - n * .02, 1500 + (n * 397) % 1300, 2.5); toon1(210 + (n * 53) % 140, s, .05, .05, 'triangle'); }); break;
+      case 'vlieg': toon1(280, 0, .55, .08, 'triangle', 980); ruis(0, .45, .05, 1200, .7); break;
+      case 'land': toon1(240, 0, .14, .16, 'triangle', 130); ruis(0, .05, .12, 700); break;
+      case 'kaart': ruis(0, .16, .16, 3200, .8); break;
+      case 'omdraai': ruis(0, .08, .14, 2400, .9); bel(784, .07, .09); break;
+      case 'troef': [523, 659, 784, 1047, 1319].forEach((hz, n) => bel(hz, n * .065, .09)); ruis(.3, .5, .03, 6000, .6); break;
+      case 'ronde': [392, 523, 659].forEach((hz, n) => bel(hz, n * .13, .14)); bel(784, .44, .16); break;
+      case 'mini': [523, 523, 784, 659, 1047].forEach((hz, n) => bel(hz, [0, .12, .24, .4, .52][n], .12)); break;
+      case 'hamer': ruis(0, .09, .4, 900, .8); toon1(170, 0, .16, .22, 'triangle', 90); ruis(.24, .09, .35, 900, .8); toon1(170, .24, .16, .2, 'triangle', 90); break;
+      case 'bod': bel(740, 0, .11); break;
+      case 'slinger': [784, 988, 1175].forEach((hz, n) => bel(hz, n * .06, .08)); break;
+      case 'win': [523, 659, 784, 1047, 784, 1047, 1319].forEach((hz, n) => bel(hz, [0, .14, .28, .42, .62, .74, .88][n], .15)); break;
+      default: toon1(700, 0, .08, .08);
+    }
   } catch (e) {}
 }
 const tril = p => { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) {} };
 function tekenGeluidKnop() {
-  document.querySelectorAll('[data-geluid]').forEach(b => { b.textContent = geluidAan ? 'Geluid aan' : 'Geluid uit'; b.setAttribute('aria-pressed', geluidAan); });
+  document.querySelectorAll('[data-geluid]').forEach(b => { (b.querySelector('span') || b).textContent = geluidAan ? 'Geluid aan' : 'Geluid uit'; b.setAttribute('aria-pressed', geluidAan); });
 }
 tekenGeluidKnop();
+// tikgevoel: elke knop geeft een zacht tikje
+document.addEventListener('pointerdown', e => { const b = e.target.closest && e.target.closest('button,a.knop'); if (b && !b.disabled) { geluid('tik'); tril(8); } }, { passive: true });
+
 
 // Het volledige logboek: de spelleider stuurt alleen de laatste regels mee, dus dit toestel onthoudt zelf alles wat het gezien heeft.
 let heleLog = [], logGemeld = 0;
@@ -1071,6 +1482,9 @@ function fxReden(e) {
     case 'afkoop': return 'Afwas afgekocht';
     case 'slinger': return hoofd(C.upgradeNaam) + ' opgehangen' + (vak ? ' bij ' + vak : '');
     case 'verkoop': return vak ? 'Verkoop: ' + vak : 'Verkocht aan de bank';
+    case 'mini': return 'Prijs van het minispel';
+    case 'troef': return troefInfo('uitkoop').naam + (vak ? ': ' + vak : '');
+    case 'gebeurtenis': { const g = gebeurtenisVan(V); return g ? g.naam + (ander ? (plus ? ', van ' : ', aan ') + ander : '') : 'Gebeurtenis'; }
     default: return '';
   }
 }
@@ -1088,16 +1502,18 @@ function fxTekst(lijst) {
 let vorigBeeld = null;
 function meldNieuws(ik, cur, mijnBeurt, fxLijst) {
   const nieuweRegels = heleLog.slice(logGemeld); logGemeld = heleLog.length;
-  const nu = { cash: ik ? ik.cash : 0, skip: ik ? ik.skip : 0, failliet: ik ? ik.bankrupt : false, beurt: mijnBeurt && V.stage === 'roll' && !V.trade, turn: V.turn, phase: V.phase, rol: V.rollSeq,
-    trade: V.trade ? V.trade.from + '>' + V.trade.to : '', weg: V.players.filter(p => p.bankrupt).map(p => p.id).join() };
+  const nu = { cash: ik ? ik.cash : 0, skip: ik ? ik.skip : 0, failliet: ik ? ik.bankrupt : false, beurt: mijnBeurt && V.stage === 'roll' && !V.trade && !V.mini, turn: V.turn, phase: V.phase, rol: V.rollSeq,
+    trade: V.trade ? V.trade.from + '>' + V.trade.to : '', weg: V.players.filter(p => p.bankrupt).map(p => p.id).join(), troef: mijnTroeven(ik).length };
   const was = vorigBeeld; vorigBeeld = nu;
   if (!was) return;
-  if (nu.phase === 'end' && was.phase !== 'end') { confetti(56); fx($('#actie'), 'fx-pop', 700); }
-  else if ((fxLijst && fxLijst.some(e => (e.r === 'pot' && e.d > 0) || e.r === 'veiling')) || nieuweRegels.some(t => /wint de cadeaupot|wint de veiling/.test(t))) confetti(28);
+  const pot = (fxLijst && fxLijst.find(e => e.r === 'pot' && e.d > 0));
+  if (nu.phase === 'end' && was.phase !== 'end') confetti(70);
+  else if (pot || (fxLijst && fxLijst.some(e => e.r === 'veiling'))) { confetti(28); if (pot && bord) { try { bord.feest(); } catch (e) {} } }
+  if (fxLijst && fxLijst.some(e => e.r === 'slinger')) geluid('slinger');
   if (!ik) return;
   const overMij = nieuweRegels.filter(t => t.includes(ik.name));
-  if (nu.phase === 'end' && was.phase !== 'end') { toast('' + V.winner + ' wint het spel!', '', 'plus win'); geluid('win'); tril([100, 60, 100, 60, 250]); return; }
-  if (nu.phase !== 'play') return;
+  if (nu.phase === 'end' && was.phase !== 'end') { geluid('win'); tril([100, 60, 100, 60, 250]); return; }
+  if (nu.phase !== 'play' || V.mini) return;      // tijdens een minispel vertelt het minispel zelf wie wat wint
   const d = nu.cash - was.cash, mijnFx = fxLijst ? fxLijst.filter(e => e.pid === me) : [];
   const klopt = mijnFx.length > 0 && mijnFx.reduce((t, e) => t + e.d, 0) === d;
   const doorstart = overMij.filter(t => t.includes(ik.name + ' maakt een doorstart')).pop();
@@ -1107,6 +1523,7 @@ function meldNieuws(ik, cur, mijnBeurt, fxLijst) {
     toast(d > 0 ? 'Je krijgt ' + geld(d) : 'Je betaalt ' + geld(-d), waarom, d > 0 ? 'plus' : 'min');
     geluid(d > 0 ? 'plus' : 'min'); if (d < 0) tril(140);
   }
+  if (nu.troef > was.troef) { const id = mijnTroeven(ik)[nu.troef - 1]; toast('Nieuwe troef: ' + troefInfo(id).naam, troefInfo(id).tekst, 'plus'); geluid('kaart'); }
   if (opnieuw) toast('Nieuwe start', doorstart || 'Je begint opnieuw met ' + geld(nu.cash) + '.');
   if (nu.skip > was.skip) { toast('Afwasdienst!', 'Je slaat je volgende beurt over.', 'min'); tril([80, 50, 80]); }
   if (nu.failliet && !was.failliet) toast('Je bent failliet', 'Je kijkt verder mee met de anderen.', 'min');
@@ -1119,62 +1536,74 @@ function meldNieuws(ik, cur, mijnBeurt, fxLijst) {
   }
   if (nu.beurt && (!was.beurt || was.turn !== nu.turn || was.rol !== nu.rol)) {
     const weer = V.doubles > 0;
-    toast(weer ? 'Dubbel! Gooi nog een keer' : 'Jij bent aan de beurt!');
+    if (!weer) toast('Jij bent aan de beurt!');
     fx($('#actie [data-act="roll"]'), 'fx-stuiter', 900);
     geluid('beurt'); if (!weer) tril([90, 60, 90]);
   }
 }
 
-const RUILKNOP = '<button class="sec" id="bRuil">Ruilen</button>';
+// ---------------------------------------------------------------- ruilen
+// Twee kolommen: links wat jij geeft, rechts wat jij krijgt. ruilKeus onthoudt je keuzes terwijl je heen en weer tikt.
+let ruilKeus = null;
 function tekenRuil(met) {
-  const anderen = V.players.filter(p => p.id !== me && !p.bankrupt);
+  const anderen = V.players.filter(p => p.id !== me && !p.bankrupt), ik = V.players.find(p => p.id === me);
   if (!anderen.length) return melding('Er is niemand om mee te ruilen.');
-  met = anderen.some(p => p.id === met) ? met : anderen[0].id;
-  const rij = (pid, soort) => C.vakken.map((v, i) => ruilbaar(V, i, pid)
-    ? `<label class="ri"><input type="checkbox" data-${soort}="${i}"><span class="stip" style="--g:${v.groep ? C.groepen[v.groep].kleur : '#999'}"></span>${pl(v.ico)} ${esc(v.naam)}</label>` : '').join('')
-    || '<div class="ri" style="opacity:.6">Geen plekken om te ruilen (plekken in een kleur met ' + esc(C.upgradeNaam) + 's kunnen niet geruild worden)</div>';
-  $('#ruilIn').innerHTML = `<div class="kop">Ruilen</div><div class="in">
-    <div class="hint">Kies wat je geeft en wat je terug wilt. De ander mag daarna ja of nee zeggen.</div>
-    <label>Met wie?<select id="ruilMet">${anderen.map(p => `<option value="${esc(p.id)}" ${p.id === met ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
-    <h4>Jij geeft</h4>${rij(me, 'geef')}
-    <label>Geld erbij (${C.munt})<input type="number" id="ruilMg" min="0" step="10" inputmode="numeric" placeholder="0"></label>
-    <h4>Jij vraagt</h4>${rij(met, 'vraag')}
-    <label>Geld erbij (${C.munt})<input type="number" id="ruilMv" min="0" step="10" inputmode="numeric" placeholder="0"></label>
-    <button id="bRuilStuur">Stel voor</button><button class="sec" id="bRuilDicht">Annuleren</button></div>`;
+  if (!ruilKeus) ruilKeus = { met: anderen[0].id, geef: new Set(), vraag: new Set(), mg: 0, mv: 0 };
+  if (met && met !== ruilKeus.met) { ruilKeus.met = met; ruilKeus.vraag = new Set(); ruilKeus.mv = 0; }
+  if (!anderen.some(p => p.id === ruilKeus.met)) ruilKeus.met = anderen[0].id;
+  const hij = V.players.find(p => p.id === ruilKeus.met), k = ruilKeus;
+  const kolom = (p, soort) => {
+    const set = k[soort], bedrag = soort === 'geef' ? k.mg : k.mv, max = Math.max(0, p.cash);
+    const rijen = C.vakken.map((v, i) => ruilbaar(V, i, p.id)
+      ? '<button class="deed kiesbaar' + (set.has(i) ? ' aan' : '') + '" aria-pressed="' + set.has(i) + '" data-ruilkies="' + soort + '" data-n="' + i + '" style="--g:' + (v.groep ? C.groepen[v.groep].kleur : '#cfd6e4') + '">' + pl(v.ico) + '<span>' + esc(kortNaam(v)) + '</span></button>' : '').join('');
+    return (rijen || '<div class="deed leeg">Geen plekken om te ruilen</div>')
+      + '<div class="geldkies"><button class="sec" data-ruilgeld="' + soort + '" data-n="-50" aria-label="50 minder" ' + (bedrag <= 0 ? 'disabled' : '') + '>−</button><b>' + geld(bedrag) + '</b><button class="sec" data-ruilgeld="' + soort + '" data-n="50" aria-label="50 meer" ' + (bedrag >= max ? 'disabled' : '') + '>+</button></div>';
+  };
+  const leeg = !(k.geef.size + k.vraag.size + k.mg + k.mv), scroll = $('#ruilIn').scrollTop;
+  $('#ruilIn').innerHTML = '<div class="kop">Ruilen</div><div class="in">'
+    + '<div class="keuzelijst">' + anderen.map(p => '<button class="sec' + (p.id === k.met ? ' aan' : '') + '" data-ruilmet="' + esc(p.id) + '" aria-pressed="' + (p.id === k.met) + '">' + pion(p) + esc(p.name) + '</button>').join('') + '</div>'
+    + '<div class="ruilkanten"><div><h4>Jij geeft</h4>' + kolom(ik, 'geef') + '</div><div><h4>Jij krijgt van ' + esc(hij.name) + '</h4>' + kolom(hij, 'vraag') + '</div></div>'
+    + (leeg ? '<div class="hint midden">Tik aan wat je wilt ruilen. ' + esc(hij.name) + ' zegt daarna ja of nee.</div>' : '')
+    + '<button id="bRuilStuur" ' + (leeg ? 'disabled' : '') + '>Stel voor aan ' + esc(hij.name) + '</button><button class="sec" id="bRuilDicht">Annuleren</button></div>';
+  $('#ruilIn').scrollTop = scroll;
   venster($('#ruilModal'), true);
 }
 document.addEventListener('change', e => {
-  if (e.target.id === 'ruilMet') tekenRuil(e.target.value);
   if (e.target.id === 'lRondes') doe({ t: 'instel', maxRondes: +e.target.value });
 });
 document.addEventListener('click', e => {
-  if (e.target.closest('#bRuil')) return tekenRuil();
-  if (e.target.closest('#bRuilDicht')) return venster($('#ruilModal'), false);
-  if (e.target.closest('#bRuilStuur')) {
-    const kies = s => [...document.querySelectorAll(`#ruilIn [data-${s}]:checked`)].map(x => +x.dataset[s]);
-    const t = { t: 'ruil', to: $('#ruilMet').value, give: kies('geef'), get: kies('vraag'), mg: +$('#ruilMg').value || 0, mv: +$('#ruilMv').value || 0 };
-    if (!(t.give.length + t.get.length + t.mg + t.mv)) return melding('Kies eerst wat je wilt ruilen.');
-    const ik = V.players.find(p => p.id === me), hij = V.players.find(p => p.id === t.to);
-    if (t.mg < 0 || t.mv < 0) return melding('Vul een bedrag van 0 of meer in.');
-    if (t.mg > Math.max(ik.cash, 0)) return melding('Zoveel geld heb je niet. Je hebt ' + geld(ik.cash) + '.');
-    if (t.mv > Math.max(hij.cash, 0)) return melding(hij.name + ' heeft niet zoveel geld (' + geld(hij.cash) + ').');
+  const q = s => e.target.closest(s);
+  let b;
+  if (q('#bRuil')) { ruilKeus = null; return tekenRuil(); }
+  if (q('#bRuilDicht') || e.target.id === 'ruilModal') return venster($('#ruilModal'), false);
+  if ((b = q('[data-ruilmet]'))) return tekenRuil(b.dataset.ruilmet);
+  if ((b = q('[data-ruilkies]'))) { const s = ruilKeus[b.dataset.ruilkies], i = +b.dataset.n; if (!s.delete(i)) s.add(i); return tekenRuil(); }
+  if ((b = q('[data-ruilgeld]'))) {
+    const geef = b.dataset.ruilgeld === 'geef', p = V.players.find(x => x.id === (geef ? me : ruilKeus.met)), w = geef ? 'mg' : 'mv';
+    ruilKeus[w] = Math.max(0, Math.min(Math.max(0, p.cash), ruilKeus[w] + +b.dataset.n)); return tekenRuil();
+  }
+  if (q('#bRuilStuur')) {
+    const t = { t: 'ruil', to: ruilKeus.met, give: [...ruilKeus.geef], get: [...ruilKeus.vraag], mg: ruilKeus.mg, mv: ruilKeus.mv };
+    if (!(t.give.length + t.get.length + t.mg + t.mv)) return;
     venster($('#ruilModal'), false);
     doe(t);
   }
 });
+
 function tekenLobby(ik) {
   $('#kCode').classList.toggle('hidden', !LOKAAL);
   $('#lCode').textContent = code;
-  $('#lAantal').textContent = 'Spelers (' + V.players.length + ' van maximaal 6)';
+  $('#lAantal').textContent = V.players.length === 1 ? 'Nog 5 plekken aan tafel' : V.players.length + ' aan tafel';
   $('#lSpelers').innerHTML = V.players.map(p =>
-    '<li><span class="tok" style="color:' + KLEUREN[p.k] + ';width:30px;height:30px" aria-hidden="true">' + PION + '</span> '
-    + esc(p.name) + (p.id === V.host ? ' (spelleider)' : '') + (p.id === me ? ' (jij)' : '') + (p.on ? '' : ' · verbinding kwijt') + '</li>').join('');
+    '<li' + (p.on ? '' : ' class="weg"') + ' style="--pk:' + KLEUREN[p.k] + '">' + pion(p) + '<b>' + esc(p.name) + '</b><small>'
+    + [p.id === me ? 'jij' : '', p.id === V.host ? 'spelleider' : '', p.on ? '' : 'verbinding kwijt'].filter(Boolean).join(', ') + '</small></li>').join('')
+    + (V.players.length < 6 ? '<li class="open" aria-hidden="true"><span class="tk">' + PION + '</span><b>Vrije plek</b></li>' : '');
   let inst = '';
   if ('maxRondes' in V && 'ronde' in V) {
     const m = V.maxRondes, uitleg = m > 0 ? 'Na ' + m + ' rondes wint wie het meeste waard is.' : 'We spelen door tot er nog één speler over is.';
     if (isHost) {
       const keuzes = [...new Set([8, 12, 16, 20, m])].filter(n => n > 0).sort((a, b) => a - b);
-      inst = '<label for="lRondes">Hoe lang spelen we?</label><select id="lRondes" style="font:inherit;width:100%;padding:.6em;border-radius:12px;border:2px solid #33456e;background:#0d1730;color:#fff">'
+      inst = '<label for="lRondes">Hoe lang spelen we?</label><select id="lRondes">'
         + keuzes.map(n => '<option value="' + n + '"' + (n === m ? ' selected' : '') + '>' + n + ' rondes' + (n <= 8 ? ' (kort spel)' : n >= 16 ? ' (lang spel)' : '') + '</option>').join('')
         + '<option value="0"' + (m === 0 ? ' selected' : '') + '>Geen einde: tot er één speler over is</option></select><div class="hint">' + uitleg + '</div>';
     } else inst = '<div class="hint">' + uitleg + '</div>';
@@ -1188,78 +1617,97 @@ function tekenLobby(ik) {
     : 'Je bent binnen! Wachten tot de spelleider het spel start…';
 }
 
+// ---------------------------------------------------------------- een plek van dichtbij
 function tekenVak() {
   const i = openVak, v = C.vakken[i], o = V.owner[i], ik = V.players.find(p => p.id === me);
-  const cur = V.players[V.turn], mijnBeurt = ik && !ik.bankrupt && cur.id === me && V.phase === 'play' && V.stage !== 'buy' && V.stage !== 'veiling';
-  const hk = keerHuur(V), keerRegel = hk > 1 ? '<div class="hint"><b>Nu telt alle huur ' + hk + ' keer.</b> Dat is in deze bedragen al meegeteld.</div>' : '';
+  const cur = V.players[V.turn], mijnBeurt = ik && !ik.bankrupt && cur.id === me && V.phase === 'play' && V.stage !== 'buy' && V.stage !== 'veiling' && !V.mini;
+  const hk = keerHuur(V), nuHuur = o != null && v.prijs ? huur(V, i) : 0;
   let r = '';
   if (v.type === 'straat') {
-    const l = V.level[i] || 0, g = C.groepen[v.groep];
-    r = '<table>' + [['Huur', v.huur * hk, l === 0 && !(o != null && groepVol(V, i))], ['Met hele kleur', v.huur * 2 * hk, l === 0 && o != null && groepVol(V, i)],
-      ...C.upgradeFactor.map((f, n) => [`Met ${n + 1} ${C.upgradeNaam}${n ? 's' : ''}`, v.huur * f * hk, l === n + 1])]
-      .map(([a, b, nu]) => `<tr class="${nu && o != null ? 'nu' : ''}"><td>${a}</td><td>${geld(b)}</td></tr>`).join('') +
-      `<tr><td>Prijs per ${C.upgradeNaam}</td><td>${geld(g.upgrade)}</td></tr></table>` + keerRegel;
+    const l = V.level[i] || 0, vol = o != null && groepVol(V, i);
+    r = '<table>' + [['Huur', v.huur, l === 0 && !vol], ['Met de hele kleur', v.huur * 2, l === 0 && vol],
+      ...C.upgradeFactor.map((f, n) => [`Met ${n + 1} ${C.upgradeNaam}${n ? 's' : ''}`, v.huur * f, l === n + 1])]
+      .map(([a, b, nu]) => `<tr class="${nu && o != null ? 'nu' : ''}"><td>${a}</td><td>${geld(b * hk)}</td></tr>`).join('')
+      + `<tr class="los"><td>Prijs per ${C.upgradeNaam}</td><td>${geld(slingerKost(V, i))}</td></tr></table>`;
   } else if (v.type === 'special') {
     const heb = o != null ? C.vakken.filter((w, j) => w.type === 'special' && V.owner[j] === o).length : 0;
-    r = '<table>' + C.specialHuur.map((h, n) => `<tr class="${heb === n + 1 ? 'nu' : ''}"><td>Huur met ${n + 1} voertuig${n ? 'en' : ''}</td><td>${geld(h * hk)}</td></tr>`).join('') + '</table>' + keerRegel;
-  } else r = `<div>${{
-    start: `Elke keer dat je langskomt krijg je ${geld(C.salaris)}.` + (typeof huurKeer === 'function' && instelling('steun', 100) > 0 ? ` Wie op dat moment het minst waard is, krijgt ${geld(instelling('steun', 100))} extra.` : ''),
+    r = '<table>' + C.specialHuur.map((h, n) => `<tr class="${heb === n + 1 ? 'nu' : ''}"><td>Huur met ${n + 1} voertuig${n ? 'en' : ''}</td><td>${geld(h * hk)}</td></tr>`).join('') + '</table>';
+  } else r = `<p class="uitlegvak">${{
+    start: `Elke keer dat je langskomt krijg je ${geld(C.salaris)} en een troef.` + (instelling('steun', 200) > 0 ? ` Wie op dat moment het minst waard is, krijgt ${geld(instelling('steun', 200))} extra.` : ''),
     kaart: 'Trek een kaart en kijk wat er gebeurt.',
     belasting: `Stort ${geld(v.bedrag || 0)} in de cadeaupot.`,
-    pot: 'Wie hier landt, wint de hele cadeaupot.',
-    afwas: 'Hier sta je als je afwasdienst hebt. Alleen op bezoek? Niets aan de hand.',
-    naarafwas: 'Direct naar de afwasdienst: je slaat een beurt over' + (typeof huurKeer === 'function' ? ' (of je koopt hem af voor ' + geld(instelling('afkoop', 50)) + ').' : '.') }[v.type] || ''}</div>`;
-  let kn = '';
+    pot: `Wie hier landt, wint de hele cadeaupot. Er zit nu ${geld(V.pot || 0)} in.`,
+    afwas: 'Hier sta je als je afwasdienst hebt. Alleen op bezoek? Dan ligt er een troef voor je in de keukenla.',
+    naarafwas: 'Direct naar de afwasdienst: je slaat een beurt over (of je koopt hem af voor ' + geld(instelling('afkoop', 50)) + ').' }[v.type] || ''}</p>`;
+  let kn = '', kop = '';
   if (v.prijs) {
-    r = `<div>${o != null ? 'Eigenaar: <b>' + esc((V.players.find(p => p.id === o) || {}).name || '?') + '</b>' : 'Nog te koop voor <b>' + geld(v.prijs) + '</b>'}</div>` + r;
+    const eig = V.players.find(p => p.id === o);
+    kop = '<div class="vakstaat">' + (o != null ? (eig ? pion(eig) : '') + '<span>Van <b>' + esc(o === me ? 'jou' : eig ? eig.name : '?') + '</b></span><span class="rechts">huur nu <b>' + geld(nuHuur) + '</b></span>'
+      : '<span>Nog vrij</span><span class="rechts">te koop voor <b>' + geld(koopPrijs(V, i)) + '</b></span>') + '</div>';
     if (o === me && mijnBeurt) {
       const l = V.level[i] || 0;
       if (v.type === 'straat' && magSlinger(V, i) && l < 4)
-        kn += `<button data-act="upgrade" data-i="${i}" ${ik.cash < C.groepen[v.groep].upgrade ? 'disabled' : ''}>${esc(hoofd(C.upgradeNaam))} ophangen (${geld(C.groepen[v.groep].upgrade)})</button>`;
+        kn += `<button data-act="upgrade" data-i="${i}" ${ik.cash < slingerKost(V, i) ? 'disabled' : ''}>${esc(hoofd(C.upgradeNaam))} ophangen (${geld(slingerKost(V, i))})</button>`;
       if (!l && !ruilbaar(V, i, me)) kn += '<div class="hint">Verkopen kan pas als de ' + esc(C.upgradeNaam) + 's in deze kleur weg zijn.</div>';
-      else kn += `<button class="sec" data-act="sell" data-i="${i}">${l ? esc(hoofd(C.upgradeNaam)) + ' verkopen (+' + geld(C.groepen[v.groep].upgrade / 2) + ')' : 'Verkopen aan de bank (+' + geld(v.prijs / 2) + ')'}</button>`;
+      else kn += `<button class="sec" data-act="sell" data-i="${i}">${l ? esc(hoofd(C.upgradeNaam)) + ' verkopen (+' + geld(slingerPrijs(v) * verkoopDeel(V)) + ')' : 'Verkopen aan de bank (+' + geld(v.prijs * verkoopDeel(V)) + ')'}</button>`;
     }
+    if (hk > 1) r += '<div class="hint"><b>Alle huur telt nu ' + hk + ' keer.</b> Dat is in deze bedragen al meegeteld.</div>';
   }
   if (v.prijs && o === me && !kn) kn = '<div class="hint">' + (cur.id === me && V.phase === 'play' ? 'Rond eerst af wat er nu speelt; daarna kun je hier ophangen en verkopen.' : 'Ophangen en verkopen kan alleen in je eigen beurt.') + '</div>';
-  $('#vakIn').innerHTML = `<div class="kop" style="${v.groep ? 'background:' + C.groepen[v.groep].kleur : ''}">${pl(v.ico)} ${esc(v.naam)}</div>
-    <div class="in">${r}${kn}<button class="sec" data-sluit>Sluiten</button></div>`;
+  $('#vakIn').innerHTML = `<div class="kop groot" style="${v.groep ? '--g:' + C.groepen[v.groep].kleur : ''}"><span class="kopico">${pl(v.ico)}</span>${esc(v.naam)}</div>
+    <div class="in">${kop}${r}${kn}<button class="sec" data-sluit>Sluiten</button></div>`;
   venster($('#vakModal'), true);
 }
 
-// ---------------------------------------------------------------- mijn bezit
-// Overzicht van je eigen plekken, met de knoppen om slingers op te hangen of te verkopen.
+// ---------------------------------------------------------------- bezit en alle plekken
+// Overzicht van iemands plekken. Bij jezelf met de knoppen om slingers op te hangen of te verkopen.
+let bezitVan = null;
 function tekenBezit() {
-  const ik = V.players.find(p => p.id === me); if (!ik) return venster($('#bezitModal'), false);
-  const cur = V.players[V.turn], mag = cur.id === me && V.phase === 'play' && V.stage !== 'buy' && V.stage !== 'veiling' && !ik.bankrupt;
-  const mijn = C.vakken.map((v, i) => i).filter(i => V.owner[i] === me);
-  let waarde = 0;
-  const rijen = mijn.map(i => {
+  const p = V.players.find(q => q.id === (bezitVan || me)); if (!p) return venster($('#bezitModal'), false);
+  const mij = p.id === me, cur = V.players[V.turn], mag = mij && cur.id === me && V.phase === 'play' && V.stage !== 'buy' && V.stage !== 'veiling' && !V.mini && !p.bankrupt;
+  const zijn = C.vakken.map((v, i) => i).filter(i => V.owner[i] === p.id);
+  const rijen = zijn.map(i => {
     const v = C.vakken[i], l = V.level[i] || 0, g = v.groep ? C.groepen[v.groep] : null, vol = v.type === 'straat' && groepVol(V, i), mag4 = v.type === 'straat' && !!g && magSlinger(V, i);
-    const inKleur = !ruilbaar(V, i, me);
-    waarde += v.prijs / 2 + (g ? l * g.upgrade / 2 : 0);
-    let info = 'Huur nu: ' + geld(huur(V, i));
-    if (v.type === 'straat') info += l ? ' · ' + l + ' ' + esc(C.upgradeNaam) + (l > 1 ? 's' : '') : vol ? ' · hele kleur (dubbele huur)' : mag4 ? ' · je kunt hier ' + esc(C.upgradeNaam) + 's ophangen' : ' · nog te weinig van deze kleur';
+    let info = 'Huur ' + geld(huur(V, i));
+    if (v.type === 'straat') info += l ? ' · ' + l + ' ' + esc(C.upgradeNaam) + (l > 1 ? 's' : '') : vol ? ' · hele kleur, dubbele huur' : mag4 && mij ? ' · klaar voor ' + esc(C.upgradeNaam) + 's' : '';
     let kn = '';
     if (mag) {
-      if (mag4 && l < 4) kn += '<button data-act="upgrade" data-i="' + i + '" ' + (ik.cash < g.upgrade ? 'disabled' : '') + '>+ ' + esc(C.upgradeNaam) + ' (' + geld(g.upgrade) + ')</button>';
-      if (l) kn += '<button class="sec" data-act="sell" data-i="' + i + '">' + esc(hoofd(C.upgradeNaam)) + ' verkopen (+' + geld(g.upgrade / 2) + ')</button>';
-      else if (!inKleur) kn += '<button class="sec" data-act="sell" data-i="' + i + '">Verkopen (+' + geld(v.prijs / 2) + ')</button>';
-      else kn += '<span class="hint">Verkoop eerst de ' + esc(C.upgradeNaam) + 's in deze kleur.</span>';
+      const deel = verkoopDeel(V);
+      if (mag4 && l < 4) kn += '<button data-act="upgrade" data-i="' + i + '" ' + (p.cash < slingerKost(V, i) ? 'disabled' : '') + '>+ ' + esc(C.upgradeNaam) + ' (' + geld(slingerKost(V, i)) + ')</button>';
+      if (l) kn += '<button class="sec" data-act="sell" data-i="' + i + '">' + esc(hoofd(C.upgradeNaam)) + ' weg (+' + geld(slingerPrijs(v) * deel) + ')</button>';
+      else if (ruilbaar(V, i, me)) kn += '<button class="sec" data-act="sell" data-i="' + i + '">Verkopen (+' + geld(v.prijs * deel) + ')</button>';
     }
-    return '<div class="bezitrij"><span class="stip" style="background:' + (g ? g.kleur : '#999') + '" aria-hidden="true"></span>'
-      + '<div><b>' + pl(v.ico) + ' ' + esc(v.naam) + '</b>' + (l ? ' <span aria-hidden="true">' + '●'.repeat(l) + '</span>' : '') + '<small>' + info + '</small></div>'
-      + '<button class="sec info" data-vak="' + i + '" aria-label="Details van ' + esc(v.naam) + '">ⓘ</button>'
-      + (kn ? '<div class="knoppen">' + kn + '</div>' : '') + '</div>';
+    return '<div class="bezitrij" style="--g:' + (g ? g.kleur : '#cfd6e4') + '"><button class="deedkop" data-vak="' + i + '" aria-label="Details van ' + esc(v.naam) + '">' + pl(v.ico) + '<span><b>' + esc(v.naam) + '</b><small>' + info + '</small></span>'
+      + '<span class="slingers" aria-hidden="true">' + '<i></i>'.repeat(l) + '</span></button>' + (kn ? '<div class="knoppen">' + kn + '</div>' : '') + '</div>';
   }).join('');
-  const uitleg = !mijn.length ? '' : mag ? (ik.cash < 0 ? 'Je staat ' + geld(-ik.cash) + ' rood. Verkopen levert de helft van de prijs op.' : slingerUitleg() + ' Dan gaat de huur flink omhoog.')
+  const uitleg = !mij || !zijn.length ? '' : mag ? (p.cash < 0 ? 'Je staat ' + geld(-p.cash) + ' rood. Verkoop tot je boven nul staat.' : slingerUitleg() + ' Dan gaat de huur flink omhoog.')
     : cur.id === me && V.phase === 'play' ? 'Rond eerst af wat er nu speelt; daarna kun je hier ophangen en verkopen.' : 'Ophangen en verkopen kan alleen in je eigen beurt.';
-  const scroll = $('#bezitIn').scrollTop;
-  $('#bezitIn').innerHTML = '<div class="kop">Mijn bezit</div><div class="in">'
-    + '<div>Geld: <b' + (ik.cash < 0 ? ' style="color:#e63946"' : '') + '>' + geld(ik.cash) + '</b>' + (mijn.length ? ' · bij verkoop van alles: +' + geld(waarde) : '') + '</div>'
-    + (mijn.length ? rijen : '<div>Je hebt nog geen plekken. Kom je op een vrije plek, dan mag je hem kopen.</div>')
+  const scroll = $('#bezitIn').scrollTop, t = mijnTroeven(p).length;
+  $('#bezitIn').innerHTML = '<div class="kop">' + (mij ? 'Mijn bezit' : pion(p) + ' ' + esc(p.name)) + '</div><div class="in">'
+    + '<div class="cijfers"><div><small>Geld</small><b class="' + (p.cash < 0 ? 'neg' : '') + '">' + geld(p.cash) + '</b></div><div><small>Alles bij elkaar waard</small><b>' + geld(p.bankrupt ? 0 : vermogen(V, p.id)) + '</b></div><div><small>Troeven</small><b>' + t + '</b></div></div>'
+    + (rijen || '<p class="uitlegvak">' + (mij ? 'Je hebt nog geen plekken. Kom je op een vrije plek, dan mag je hem kopen.' : esc(p.name) + ' heeft nog geen plekken.') + '</p>')
     + (uitleg ? '<div class="hint">' + uitleg + '</div>' : '')
     + '<button class="sec" data-dicht="bezitModal">Sluiten</button></div>';
   $('#bezitIn').scrollTop = scroll;
+}
+function tekenPlekken() {
+  const scroll = $('#plekkenIn').scrollTop, soorten = [...Object.keys(C.groepen), null];
+  $('#plekkenIn').innerHTML = '<div class="kop">Alle plekken</div><div class="in">' + soorten.map(g => {
+    const l = C.vakken.map((v, i) => i).filter(i => C.vakken[i].prijs && (C.vakken[i].groep || null) === g);
+    return l.length ? '<div class="groepje" style="--g:' + (g ? C.groepen[g].kleur : '#cfd6e4') + '">' + l.map(i => {
+      const v = C.vakken[i], o = V.players.find(p => p.id === V.owner[i]), n = V.level[i] || 0;
+      return '<button class="deedkop" data-vak="' + i + '">' + pl(v.ico) + '<span><b>' + esc(v.naam) + '</b></span><span class="slingers" aria-hidden="true">' + '<i></i>'.repeat(n) + '</span>' + (o ? '<span class="van">' + pion(o) + esc(o.name) + '</span>' : '<span class="van vrij">' + geld(koopPrijs(V, i)) + '</span>') + '</button>';
+    }).join('') + '</div>' : '';
+  }).join('') + '<button class="sec" data-dicht="plekkenModal">Sluiten</button></div>';
+  $('#plekkenIn').scrollTop = scroll;
+}
+// Het menu: alles wat je maar af en toe nodig hebt.
+function tekenMenu() {
+  const spelend = !!V && V.phase === 'play', cur = V && V.players[V.turn];
+  $('#bStop').classList.toggle('hidden', !(isHost && spelend && 'eind' in V));
+  $('#bOver').classList.toggle('hidden', !(isHost && spelend && cur && cur.id !== me && !V.mini));
+  if (cur) $('#bOver span').textContent = V.auction ? 'Veiling afronden' : cur.name + ' overslaan';
+  $('#menuHint').textContent = [C.titel, VERSIE].join(' · ');
 }
 
 // ---------------------------------------------------------------- spelregels
@@ -1268,22 +1716,25 @@ function slingerUitleg() {
   return n > 0 ? 'Heb je ' + n + ' of meer plekken van dezelfde kleur, dan kun je daar ' + esc(C.upgradeNaam) + 's ophangen.' : 'Heb je een hele kleur, dan kun je daar ' + esc(C.upgradeNaam) + 's ophangen.';
 }
 function tekenRegels() {
-  const nieuw = typeof huurKeer === 'function', rondes = V && 'ronde' in V ? V.maxRondes : nieuw ? instelling('maxRondes', 12) : 0;
+  const nieuw = true, rondes = V && 'ronde' in V ? V.maxRondes : nieuw ? instelling('maxRondes', 12) : 0;
   const up = esc(C.upgradeNaam), start = C.vakken[0], pot = C.vakken.find(v => v.type === 'pot'), afwas = C.vakken[C.afwasVak] || {}, corvee = C.vakken.find(v => v.type === 'naarafwas');
   const stukken = [
     ['Doel', rondes > 0 ? 'Koop plekken en vang huur. We spelen ' + rondes + ' rondes. Een ronde is voorbij als iedereen aan de beurt is geweest. Daarna wint wie het meeste waard is: je geld plus wat je plekken en ' + up + 's gekost hebben.' : 'Koop plekken, vang huur en blijf als laatste over. Wie niet meer kan betalen, ligt eruit.'],
     ['Je beurt', 'Gooi de dobbelstenen (tik op de knop of schud je telefoon). Je pion loopt vanzelf. Gooi je dubbel, dan mag je nog een keer. Drie keer dubbel achter elkaar? Dan ga je naar de afwas. Tik op "Beurt klaar" als je niets meer wilt doen.'],
-    ['' + esc(start.naam), 'Elke keer dat je langs ' + esc(start.naam) + ' komt, krijg je ' + geld(C.salaris) + '. Iedereen begint met ' + geld(C.startGeld) + '.' + (nieuw && instelling('steun', 100) > 0 ? ' Wie op dat moment het minst waard is, krijgt ' + geld(instelling('steun', 100)) + ' extra.' : '')],
+    ['' + esc(start.naam), 'Elke keer dat je langs ' + esc(start.naam) + ' komt, krijg je ' + geld(C.salaris) + ' en een troef. Iedereen begint met ' + geld(C.startGeld) + '.' + (nieuw && instelling('steun', 200) > 0 ? ' Wie op dat moment het minst waard is, krijgt ' + geld(instelling('steun', 200)) + ' extra.' : '')],
     ['Kopen', 'Kom je op een plek die nog van niemand is, dan mag je hem kopen. Koop je niet (of heb je te weinig geld), dan wordt de plek geveild.'],
-    ['Veiling', 'Iedereen mag bieden, in stappen van 10, 50 of 100. Wie niet meer wil, tikt op "Ik pas". De hoogste bieder krijgt de plek. Biedt niemand, dan blijft de plek vrij. Gebeurt er ' + veilDuur() + ' tellen niets, dan is de veiling voorbij.'],
-    ['Huur', 'Kom je op een plek van iemand anders, dan betaal je huur. Dat gaat vanzelf. Heeft iemand alle plekken van één kleur, dan is de huur daar dubbel.' + (!nieuw ? '' : rondes > 0 ? (instelling('finaleHuur', 2) > 1 ? ' In de laatste ronde telt alle huur ' + instelling('finaleHuur', 2) + ' keer: dan kan er nog van alles gebeuren.' : '') : (instelling('duurderPer', 10) > 0 ? ' Het feest wordt steeds duurder: elke ' + instelling('duurderPer', 10) + ' rondes komt er een keer de gewone huur bij.' : ''))],
-    ['' + up.charAt(0).toUpperCase() + up.slice(1) + 's', slingerUitleg() + ' Dat doe je in je eigen beurt, hoogstens 4 per plek. De huur wordt dan ' + (C.upgradeFactor || []).join(', ') + ' keer zo hoog bij 1, 2, 3 en 4 ' + up + 's. Ophangen doe je via "Mijn bezit" of door op het vak te tikken.'],
+    ['Veiling', 'Iedereen mag bieden, in stappen van ' + (typeof BIEDSTAPPEN === 'undefined' ? [10, 50, 100] : BIEDSTAPPEN).slice(0, -1).join(', ') + ' of ' + (typeof BIEDSTAPPEN === 'undefined' ? 100 : BIEDSTAPPEN[BIEDSTAPPEN.length - 1]) + '. Wie niet meer wil, tikt op "Ik pas". De hoogste bieder krijgt de plek. Biedt niemand, dan blijft de plek vrij. Gebeurt er ' + veilDuur() + ' tellen niets, dan is de veiling voorbij.'],
+    ['Huur', 'Kom je op een plek van iemand anders, dan betaal je huur. Dat gaat vanzelf. Heeft iemand alle plekken van één kleur, dan is de huur daar dubbel.' + (!nieuw ? '' : rondes > 0 ? (instelling('finaleHuur', 3) > 1 ? ' In de laatste ronde telt alle huur ' + instelling('finaleHuur', 3) + ' keer: dan kan er nog van alles gebeuren.' : '') : (instelling('duurderPer', 8) > 0 ? ' Het feest wordt steeds duurder: om de ' + instelling('duurderPer', 8) + ' rondes gaat de huur omhoog, naar ' + [1, 2, 3, 4].map(k => keerHuur({ phase: 'play', maxRondes: 0, ronde: 1 + k * instelling('duurderPer', 8) })).join(', ') + ' keer de gewone huur, en zo door.' : ''))],
+    ['' + up.charAt(0).toUpperCase() + up.slice(1) + 's', slingerUitleg() + ' Dat doe je in je eigen beurt, hoogstens 4 per plek. De huur wordt dan ' + (C.upgradeFactor || []).join(', ') + ' keer zo hoog bij 1, 2, 3 en 4 ' + up + 's. Ophangen doe je via Bezit of door op het vak te tikken.'],
     ['Voertuigen', 'De grijze vakken zijn voertuigen. Hoe meer voertuigen je hebt, hoe hoger de huur: ' + (C.specialHuur || []).map(geld).join(', ') + ' bij 1, 2, 3 en 4 voertuigen.'],
     ['Cadeaupot', 'Boetes en bijdragen gaan in de cadeaupot. Wie op ' + esc(pot ? pot.naam : 'het feestvak') + ' komt, wint alles wat erin zit.'],
     ['Afwasdienst', 'Kom je op ' + esc(corvee ? corvee.naam : 'het corvee-vak') + ' of trek je een afwaskaart, dan ga je naar ' + esc(afwas.naam || 'de afwas') + ' en sla je één beurt over.' + (nieuw ? ' Je kunt de afwas afkopen voor ' + geld(instelling('afkoop', 50)) + ' in de cadeaupot.' : '') + ' Kom je daar gewoon langs, dan is er niets aan de hand.'],
+    ['Troeven', 'Iedereen begint met één troef; je kunt er hoogstens ' + (typeof MAX_TROEF === 'number' ? MAX_TROEF : 3) + ' op zak hebben. Je krijgt er een bij als je langs ' + esc(start.naam) + ' komt, thuiskomt op je eigen plek, even bij de afwas kijkt, een minispel wint, of door een kaart. Je mag één troef per beurt spelen: tik op het kaartje in je hand. Sommige speel je voor je worp, andere erna.' + (typeof TROEVEN === 'undefined' ? '' : ' Dit zijn ze: ' + Object.values(TROEVEN).map(t => '<b>' + esc(t.naam) + '</b>: ' + esc(t.tekst)).join(' '))],
+    ...(C.gebeurtenissen === false ? [] : [['Gebeurtenissen', 'Vanaf ronde 2 is er elke ronde iets bijzonders. Je ziet het bij het begin van de ronde en daarna bovenin je scherm.' + (typeof GEBEURTENISSEN === 'undefined' ? '' : ' Dit kan er gebeuren: ' + Object.values(GEBEURTENISSEN).map(g => '<b>' + esc(g.naam) + '</b>: ' + esc(g.tekst)).join(' ')) ]]),
+    ...(instelling('miniElke', 2) > 0 ? [['Minispelen', (instelling('miniElke', 2) === 1 ? 'Elke ronde ' : 'Om de ' + instelling('miniElke', 2) + ' rondes ') + 'speelt iedereen tegelijk een kort minispel op zijn eigen telefoon. De beste scores krijgen geld en de winnaar ook een troef.']] : []),
     ['Kaarten', 'Op een kaartvak trek je een kaart. Daar staat op wat er gebeurt: geld krijgen, betalen of verplaatsen. De kaarten komen van een geschudde stapel: elke kaart komt één keer voorbij voordat er opnieuw geschud wordt.'],
     ['Ruilen', 'In je eigen beurt kun je een andere speler een ruil voorstellen: plekken en geld. De ander zegt ja of nee. Plekken in een kleur waar ' + up + 's hangen kun je niet ruilen.'],
-    ['Rood staan', 'Sta je onder nul, dan moet je eerst ' + up + 's of plekken verkopen (je krijgt de helft van de prijs terug) of ruilen. Lukt dat niet, dan ben je failliet: ' + (nieuw ? 'je plekken gaan naar de speler aan wie je moest betalen (of komen weer vrij). ' + (rondes > 0 ? 'Je ligt er niet uit: je begint opnieuw met ' + geld(instelling('doorstart', 300)) + '.' : 'Je kijkt daarna verder mee.') : 'je plekken komen weer vrij en je kijkt verder mee.')],
+    ['Rood staan', 'Sta je onder nul, dan moet je eerst ' + up + 's of plekken verkopen (je krijgt ' + (verkoopDeel({ gebeurtenis: null }) === .5 ? 'de helft van de prijs' : 'geld') + ' terug) of ruilen. Lukt dat niet, dan ben je failliet: ' + (nieuw ? 'je plekken gaan naar de speler aan wie je moest betalen (of komen weer vrij). ' + (rondes > 0 ? 'Je ligt er niet uit: je begint opnieuw met ' + geld(instelling('doorstart', 300)) + '.' : 'Je kijkt daarna verder mee.') : 'je plekken komen weer vrij en je kijkt verder mee.')],
     ['Spelleider', 'De spelleider nodigt de spelers uit en start het spel. Is iemand even weg, dan kan de spelleider een beurt overslaan.' + (nieuw ? ' Wie zijn verbinding kwijt is, wordt vanzelf overgeslagen.' : '') + (nieuw ? ' De spelleider kiest ook hoeveel rondes er gespeeld worden en kan het spel eerder stoppen; dan wint wie op dat moment het meeste waard is.' : '')]
   ];
   $('#regelsIn').innerHTML = '<div class="kop">Spelregels</div><div class="in regels">'
@@ -1358,7 +1809,7 @@ function zekerVraag(t, i) {
   if (t === 'bankrupt') { const ik = V.players.find(p => p.id === me), door = metRondes(V) && ik && ik.cash < 0, eiser = ik && ik.schuld ? V.players.find(p => p.id === ik.schuld) : null;
     return [door ? 'Weet je zeker dat je opgeeft? ' + (eiser ? 'Al je plekken gaan naar ' + eiser.name : 'Je raakt al je plekken kwijt') + ' en je begint opnieuw met ' + geld(instelling('doorstart', 300)) + '.' : 'Weet je zeker dat je opgeeft? Je raakt je plekken kwijt en kunt in dit spel niet meer terugkomen.', 'Ja, ik geef op']; }
   if (t === 'stop') return ['Het spel nu stoppen? De kas wordt opgemaakt: wie het meeste waard is, wint.', 'Ja, stoppen'];
-  if (t === 'sell' && !(V.level[i] || 0)) { const v = C.vakken[i]; return ['Wil je ' + v.naam + ' verkopen voor ' + geld(v.prijs / 2) + '? Daarna kan iedereen de plek weer kopen.', 'Ja, verkopen']; }
+  if (t === 'sell' && !(V.level[i] || 0)) { const v = C.vakken[i]; return ['Wil je ' + v.naam + ' verkopen voor ' + geld(v.prijs * verkoopDeel(V)) + '? Daarna kan iedereen de plek weer kopen.', 'Ja, verkopen']; }
   if (t === 'force') return V.auction ? ['De veiling nu afronden? Het hoogste bod wint.', 'Ja, afronden'] : ['De beurt van ' + V.players[V.turn].name + ' overslaan?' + (V.players[V.turn].cash < 0 ? ' Die staat rood: er worden eerst ' + C.upgradeNaam + 's en plekken verkocht om de schuld af te lossen.' : ''), 'Ja, overslaan'];
   if (t === 'opnieuw') return ['Een nieuw spel beginnen met dezelfde spelers?', 'Ja, nieuw spel'];
   return null;
@@ -1377,34 +1828,40 @@ document.addEventListener('click', async e => {
     const z = V && zekerVraag(t, i);
     if (z && !(await vraag(z[0], z[1]))) { laatsteActie.tijd = 0; return; }
     if (t === 'roll') schudden(true);
+    if (t === 'stop' || (t === 'force' && b.id === 'bOver')) venster($('#menuModal'), false);
     if (!isHost && !stuur) return melding('Er is geen verbinding met de spelleider. Vraag om een nieuwe uitnodiging.');
     if (['roll', 'buy', 'pass', 'end', 'start', 'ruilja', 'ruilnee', 'veilpas', 'bod', 'afkoop', 'stop'].includes(t) && b.isConnected) {
       // even uitzetten tot de nieuwe stand binnen is (die tekent de knoppen opnieuw)
-      b.disabled = true;
-      setTimeout(() => { if (b.isConnected) b.disabled = false; if (V && !bezigMetRol) teken(); }, 2500);
+      b.disabled = true; b.dataset.wacht = '1';
+      setTimeout(() => { if (b.isConnected && b.dataset.wacht) { b.disabled = false; delete b.dataset.wacht; } }, 2500);
     }
     return doe({ t, i, n });
   }
-  if (e.target.closest('[data-regels]')) return tekenRegels();
-  if (e.target.closest('[data-log]') || e.target.closest('#log')) { tekenLog(); return venster($('#logModal'), true); }
-  if (e.target.closest('[data-bezit]')) { tekenBezit(); return venster($('#bezitModal'), true); }
   if (e.target.closest('[data-geluid]')) {
     geluidAan = !geluidAan; localStorage.jubGeluid = geluidAan ? 'aan' : 'uit'; tekenGeluidKnop();
     if (geluidAan) geluid('plus');
     return;
   }
+  if (e.target.closest('#menuKnop')) { tekenMenu(); return venster($('#menuModal'), true); }
+  // wat uit het menu komt, vervangt het menu
+  if (e.target.closest('#menuModal button') || e.target.id === 'menuModal') venster($('#menuModal'), false);
+  if (e.target.closest('[data-regels]')) return tekenRegels();
+  if (e.target.closest('[data-log]') || e.target.closest('#log')) { tekenLog(); return venster($('#logModal'), true); }
+  if (e.target.closest('[data-plekken]')) { tekenPlekken(); return venster($('#plekkenModal'), true); }
+  const bz = e.target.closest('[data-bezit]');
+  if (bz) { if (!V) return; bezitVan = bz.dataset.bezit || me; tekenBezit(); return venster($('#bezitModal'), true); }
   const dicht = e.target.closest('[data-dicht]');
   if (dicht) return venster($('#' + dicht.dataset.dicht), false);
-  if (['regelsModal', 'logModal', 'bezitModal'].includes(e.target.id)) return venster(e.target, false);   // tik naast het venster
+  if (['regelsModal', 'logModal', 'bezitModal', 'plekkenModal', 'troefModal'].includes(e.target.id)) return venster(e.target, false);   // tik naast het venster
   if (e.target.closest('[data-sluit]') || e.target.id === 'vakModal') { openVak = null; return venster($('#vakModal'), false); }
-  if (e.target.closest('#kaart')) { clearTimeout(toonKaart.t); kaartNr++; return venster($('#kaart'), false); }
+  if (e.target.closest('#kaart')) { kaartNr++; return venster($('#kaart'), false); }
   const vak = e.target.closest('.vak,[data-vak]');
-  if (vak) {
-    openVak = +(vak.dataset.vak != null ? vak.dataset.vak : vak.dataset.i);
-    if (vak.classList.contains('vak') && V && V.phase !== 'lobby') { kijkVak = openVak; tekenVakRegel(V.players.find(p => p.id === me), V.players[V.turn]); }
-    tekenVak();
-  }
+  if (vak && V) { if (vak.dataset.vak != null) { openVak = +vak.dataset.vak; tekenVak(); } else tikVak(+vak.dataset.i); }
 });
+$('#bBord').onclick = () => {
+  if (wilPlat()) { delete localStorage.jubBord; tekenBordKeuze(); toast('Het 3D-bord komt eraan'); start3d(); }
+  else { localStorage.jubBord = 'plat'; stop3d(); toast('Plat bord', 'Rustiger voor je batterij. Via het menu ga je terug naar 3D.'); }
+};
 function naamOk() {
   const n = $('#naam').value.trim();
   if (!n) { melding('Vul eerst je naam in.'); $('#naam').focus(); return null; }
@@ -1533,10 +1990,10 @@ function pasToe(cfg) {
   Object.keys(C).forEach(k => { delete C[k]; });
   Object.assign(C, s);
   titels();
+  // het 3D-bord heeft de namen en plaatjes in zijn vakken staan: bij een andere editie wordt het opnieuw gemaakt
+  if (bord && bordVan !== bordTekst()) { const b = bord; bord = null; document.body.classList.remove('d3'); try { b.ruim(); } catch (e) {} $('#tafel').textContent = ''; start3d(); }
 }
 titels();
-// sfeerbeeld achter beginscherm en middenvak; ontbreekt het plaatje, dan blijft de gewone achtergrond
-
 $('#naam').value = localStorage.jubNaam || '';
 if (LOKAAL) { $('#kJoin').classList.remove('hidden'); $('#code').classList.remove('hidden'); $('#lblJoin').textContent = 'Testcode'; $('#code').value = (QS.get('spel') || '').toUpperCase(); }
 if (UITN) { $('#kJoin').classList.remove('hidden'); $('#kNieuw').classList.add('hidden'); $('#joinStappen').classList.remove('hidden'); }
@@ -1560,28 +2017,41 @@ $('#bDraaiOk').onclick = () => { document.body.classList.add('liggend-ok'); try 
   }); }
 ruimStandenOp();
 
-// Demo-stand om schermen te bekijken zonder tweede toestel: ?demo=lobby|spel|koop|veiling|ruil|kaart|rood|einde|wacht|kijker|failliet
+// Demo-stand om schermen te bekijken zonder tweede toestel:
+// ?demo=lobby|spel|koop|veiling|ruil|kaart|rood|einde|wacht|kijker|failliet|mini|troef|gespeeld|gebeurtenis
+// Bij mini kan &soort=quiz|kaarsjes|stop|onthoud|ballon (en &uitslag), bij troef &id=een troef, bij gebeurtenis &id=een gebeurtenis.
 const DEMO = QS.get('demo');
 (function demo() {
   if (!DEMO) return;
   isHost = true; code = 'DEMO1'; S = nieuweStand(me); S.code = code;
-  ['Anna', 'Bob', 'Chris', 'Dana'].forEach((n, i) => S.players.push({ id: i ? 'd' + i : me, name: n, k: i, pos: [5, 12, 20, 27][i], cash: [1240, 860, 310, 1975][i], skip: i === 3 ? 1 : 0, bankrupt: false, on: i !== 2 }));
+  ['Anna', 'Bob', 'Chris', 'Dana', 'Emma', 'Freek'].slice(0, Math.max(2, Math.min(6, +QS.get('n') || 4))).forEach((n, i) => S.players.push({ id: i ? 'd' + i : me, name: n, k: i, pos: [5, 12, 20, 27, 2, 16][i], cash: [1240, 860, 310, 1975, 640, 1105][i], skip: i === 3 ? 1 : 0, bankrupt: false, on: i !== 2, troef: [['taxi'], ['stuur', 'graai'], ['nogeen'], [], ['feest'], ['corvee']][i] }));
   if (DEMO === 'lobby') return sync();
-  S.phase = 'play'; S.pot = 150; S.dice = [3, 5];
+  S.phase = 'play'; S.pot = 150; S.dice = [3, 5]; S.rollSeq = 6; S.miniSeq = 1;
   [1, 3, 4].forEach(v => { S.owner[v] = me; }); S.level[1] = 2; S.level[3] = 1; S.level[4] = 4;
-  [6, 7, 13, 21].forEach(v => { S.owner[v] = 'd1'; }); [10, 12, 22].forEach(v => { S.owner[v] = 'd2'; }); [27, 29, 31, 28].forEach(v => { S.owner[v] = 'd3'; });
+  [6, 7, 13, 21].forEach(v => { S.owner[v] = 'd1'; }); if (S.players[2]) [10, 12, 22].forEach(v => { S.owner[v] = 'd2'; }); if (S.players[3]) [27, 29, 31, 28].forEach(v => { S.owner[v] = 'd3'; });
   S.log = ['Het spel begint! Anna mag gooien', 'Anna gooit 2 + 3', 'Anna koopt De Bakfiets voor €150', 'Bob gooit 6 + 6 (dubbel!)', 'Bob betaalt €16 huur aan Chris (Het Magazijn)', 'Dana moet naar de afwasdienst en slaat een beurt over'];
   S.stage = DEMO === 'koop' ? 'buy' : DEMO === 'rood' ? 'done' : 'roll';
+  const straks = (f, ms) => setTimeout(() => { f(); sync(); }, ms || (window.Bord3D ? 2500 : 900));
   if (DEMO === 'koop') S.players[0].pos = 9;
   if (DEMO === 'rood') S.players[0].cash = -120;
   if (DEMO === 'veiling') { S.auction = { i: 9, bid: 60, leader: 'd1', uit: ['d3'] }; S.stage = 'veiling'; }
   if (DEMO === 'ruil') { S.turn = 1; S.trade = { from: 'd1', to: me, give: [6], get: [10], mg: 50, mv: 0 }; S.owner[10] = me; }
-  if (DEMO === 'einde') { S.phase = 'end'; S.winner = 'Anna'; }
+  if (DEMO === 'einde') { S.players[0].cash = 4000; S.phase = 'end'; S.winner = 'Anna'; }
   if (DEMO === 'wacht') { S.turn = 1; S.stage = 'buy'; S.players[1].pos = 9; }
   if (DEMO === 'kijker') { S.players[0].id = 'd0'; [1, 3, 4].forEach(v => { S.owner[v] = 'd0'; }); }
   if (DEMO === 'failliet') { S.players[0].bankrupt = true; S.players[0].cash = 0; [1, 3, 4].forEach(v => { delete S.owner[v]; delete S.level[v]; }); S.turn = 1; }
+  if (DEMO === 'mini') {
+    const soort = QS.get('soort') || 'kaarsjes', q = (C.quiz || [])[0] || { vraag: 'Hoeveel jaar is een lustrum?', opties: ['Vijf', 'Tien'], goed: 0 };
+    S.ronde = 2; S.stage = 'mini';
+    S.mini = { seq: 1, soort, seed: 12345, duur: { quiz: 20, kaarsjes: 12, stop: 15, onthoud: 25, ballon: 15 }[soort] || 15, data: soort === 'quiz' ? q : {}, klaar: { d1: 70 }, uitslag: null };
+    if (QS.has('uitslag')) { S.players.forEach((p, n) => { S.mini.klaar[p.id] = [90, 70, 40, 15, 60, 5][n]; }); S.mini.uitslag = S.players.map((p, n) => ({ pid: p.id, score: S.mini.klaar[p.id], prijs: [150, 100, 0, 0, 0, 0][n], ...(n ? {} : { troef: 'feest' }) })).sort((a, b) => b.score - a.score); }
+  }
+  if (DEMO === 'troef') { S.players[0].troef = [...new Set([QS.get('id') || 'stuur', 'slinger', 'corvee'])]; }
   sync();
-  if (DEMO === 'kaart') { S.card = { seq: ++S.cardSeq, stapel: 'herinnering', i: 0, wie: 'Anna' }; sync(); }
+  if (DEMO === 'kaart') straks(() => { S.card = { seq: ++S.cardSeq, stapel: 'herinnering', i: 0, wie: 'Anna' }; });
+  if (DEMO === 'troef') { troefKeus = 0; tekenTroef(); venster($('#troefModal'), true); }
+  if (DEMO === 'gespeeld') straks(() => handel(me, { t: 'troef', id: S.players[0].troef[0] = QS.get('id') || 'corvee', doel: QS.get('id') ? troefDoelen(S, me, QS.get('id'))[0] : 'd1' }));
+  if (DEMO === 'gebeurtenis') straks(() => { S.ronde = 3; S.gebeurtenis = { id: QS.get('id') || 'rommelmarkt', ronde: 3 }; });
 })();
 
 // terugkomen na verversen
@@ -1599,3 +2069,4 @@ const DEMO = QS.get('demo');
 
 // offline beschikbaar maken (werkt alleen op https of localhost)
 if ('serviceWorker' in navigator && !LOKAAL) navigator.serviceWorker.register('sw.js').catch(() => {});
+start3d();      // bord3d.js kan al geladen zijn; anders volgt 'bord3d-klaar'

@@ -73,7 +73,14 @@ h2[tabindex]:focus{outline:none}
 .stapvoet button{flex:0 1 220px}
 .stapvoet span{flex:1}
 /* kaarten */
-.wissel{display:grid;grid-template-columns:1fr 1fr;gap:.4rem}
+.wissel{display:grid;grid-template-columns:repeat(3,1fr);gap:.4rem}
+.wissel button{padding:.5em .3em;line-height:1.2}
+.q-opties{border:0;margin:0;padding:0;display:grid;gap:.45rem;min-width:0}
+.q-opties legend{font-size:.85rem;color:var(--zacht);padding:0;margin-bottom:.35rem}
+.q-optie{display:grid;grid-template-columns:44px 1fr;gap:.4rem;align-items:center}
+.q-optie .q-kies{display:grid;place-items:center;place-content:center;min-height:46px;cursor:pointer}
+.q-optie input[type=radio]{width:1.5rem;height:1.5rem;min-height:0;padding:0;accent-color:var(--goud);box-shadow:none}
+.q-optie.goed-antw input:not([type=radio]){border-color:var(--groen)}
 .wissel button[aria-pressed=false]{background:var(--nacht-2);color:var(--zacht);box-shadow:inset 0 0 0 2px var(--lijn)}
 .lijst{display:grid;gap:.6rem}
 details.kaart{background:var(--nacht-2);border:1px solid #ffffff14;border-radius:var(--r-m)}
@@ -253,7 +260,7 @@ details.meer>summary{color:var(--creme)}
   <!-- 2 -->
   <section class="blok hidden" id="stap2" aria-labelledby="h2a">
     <h2 id="h2a">2. Verhalen verzamelen</h2>
-    <p>Vraag collega's, familie en vrienden om een anekdote. Zij vullen een kort formulier in en dat komt als bericht bij jou binnen. Van elk bericht maak je hier met één knop een kaart. Je kunt deze stap ook overslaan en de kaarten zelf schrijven.</p>
+    <p>Vraag collega's, familie en vrienden om een anekdote of een quizvraag over de jubilaris. Zij vullen een kort formulier in en dat komt als bericht bij jou binnen. Van elk bericht maak je hier met één knop een kaart of een quizvraag. Je kunt deze stap ook overslaan en de kaarten zelf schrijven.</p>
     <h3>a. Waar moeten de verhalen heen?</h3>
     <div class="rij">
       <label>Jouw WhatsApp-nummer<input id="oWa" data-p="organisator.whatsapp" inputmode="tel" maxlength="20" placeholder="06 12345678" autocomplete="tel"></label>
@@ -267,24 +274,29 @@ details.meer>summary{color:var(--creme)}
       <button type="button" class="sec" id="bKopie">Kopieer de link</button>
       <button type="button" class="sec" id="bBekijk">Bekijk het formulier</button>
     </div>
-    <h3>c. Maak van een inzending een kaart</h3>
+    <h3>c. Neem een inzending over</h3>
     <label for="plak">Plak hier het hele bericht dat je kreeg</label>
     <textarea id="plak" placeholder="Houd in WhatsApp het bericht ingedrukt, kies Kopiëren en plak het hier"></textarea>
-    <button type="button" id="bPlak">Maak er een kaart van</button>
+    <button type="button" id="bPlak">Neem over in het spel</button>
     <div class="stapvoet"><button type="button" class="sec" data-stap="1">‹ Vorige</button><button type="button" data-stap="3">Volgende: kaarten ›</button></div>
   </section>
 
   <!-- 3 -->
   <section class="blok hidden" id="stap3" aria-labelledby="h3a">
-    <h2 id="h3a">3. Kaarten</h2>
-    <p>Er zijn twee stapels. Wie op een kaartvak komt, pakt een kaart: het verhaal verschijnt groot in beeld en daarna gebeurt er iets. Tik op een kaart om hem te bewerken.</p>
+    <h2 id="h3a">3. Kaarten en quiz</h2>
+    <p>Er zijn twee stapels. Wie op een kaartvak komt, pakt een kaart: het verhaal verschijnt groot in beeld en daarna gebeurt er iets. Tik op een kaart om hem te bewerken. Bij <b>Quiz</b> schrijf je vragen over de jubilaris voor het minispel.</p>
     <div class="wissel" role="group" aria-label="Kies een stapel">
       <button type="button" data-stapel="herinnering" aria-pressed="true">Herinnering <span id="n-herinnering"></span></button>
       <button type="button" data-stapel="verrassing" aria-pressed="false">Verrassing <span id="n-verrassing"></span></button>
+      <button type="button" data-stapel="quiz" aria-pressed="false">Quiz <span id="n-quiz"></span></button>
     </div>
     <button type="button" class="sec" id="bNieuw">+ Nieuwe kaart</button>
     <div id="k-herinnering" class="lijst"></div>
     <div id="k-verrassing" class="lijst hidden"></div>
+    <div id="k-quiz" class="lijst hidden">
+      <p class="uitleg">Tijdens het minispel krijgt iedereen tegelijk dezelfde vraag op het eigen toestel. Vragen over de jubilaris zijn het leukst; de algemene vragen kun je laten staan of verwijderen. Bij kaarten met een naam onder 'Ingestuurd door' maakt het spel zelf ook vragen: wie vertelde dit verhaal?</p>
+      <div id="vragen" class="lijst"></div>
+    </div>
     <div class="stapvoet"><button type="button" class="sec" data-stap="2">‹ Vorige</button><button type="button" data-stap="4">Volgende: bord ›</button></div>
   </section>
 
@@ -352,10 +364,10 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&a
 const kloon = o => JSON.parse(JSON.stringify(o));
 const BASIS = kloon(window.SPEL), N = BASIS.vakken.length;
 // wat de maker bewaart; al het andere (spelregels, kleuren) komt uit config.js
-const VELDEN = ['titel', 'ondertitel', 'munt', 'startGeld', 'salaris', 'maxRondes', 'organisator', 'vakken', 'kaarten'];
-const STAPELS = ['herinnering', 'verrassing'];
+const VELDEN = ['titel', 'ondertitel', 'munt', 'startGeld', 'salaris', 'maxRondes', 'organisator', 'vakken', 'kaarten', 'quiz'];
+const STAPELS = ['herinnering', 'verrassing'], TABS = [...STAPELS, 'quiz'], MAX_VRAAG = 160, MAX_ANTW = 60, MAX_QUIZ = 60;
 const ANIMS = { stuiter: 'Stuiteren', draai: 'Draaien', zweef: 'Zweven', tril: 'Trillen', groei: 'Groeien' };
-const EFFECT = { geen: 'Niets, alleen het verhaal', geld: 'Geld krijgen of betalen', iedereen: 'Geld van of aan iedere speler', stappen: 'Vakken vooruit of terug', naar: 'Ga naar een vak', afwas: 'Naar de afwasdienst' };
+const EFFECT = { geen: 'Niets, alleen het verhaal', geld: 'Geld krijgen of betalen', iedereen: 'Geld van of aan iedere speler', stappen: 'Vakken vooruit of terug', naar: 'Ga naar een vak', afwas: 'Naar de afwasdienst', troef: 'Een troef krijgen' };
 const SOORT = { start: 'Start', straat: 'Plek', kaart: 'Kaartvak', special: 'Voertuig', afwas: 'Hoek (beurt overslaan)', belasting: 'Betaalvak', pot: 'Hoek (de pot)', naarafwas: 'Hoek (naar de afwas)' };
 const MAX_TEKST = 240, GROOT = 1500000, FOTO_MAX = 480, FOTO_KW = 0.7;
 const FOTO_OK = /^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/;
@@ -421,13 +433,26 @@ function controleer(o, streng) {
         else meld(`De foto bij ${wie.toLowerCase()} is beschadigd. Haal die foto weg op het andere toestel en stuur de versie opnieuw.`);
       }
       if (typeof k.video === 'string' && k.video) n.video = k.video.replace(/[<>]/g, '').slice(0, 300);
-      const ef = k.afwas ? 'afwas' : k.naar != null ? 'naar' : k.stappen ? 'stappen' : k.iedereen ? 'iedereen' : k.geld ? 'geld' : 'geen';
-      if (ef === 'afwas') n.afwas = true;
+      const ef = k.afwas ? 'afwas' : k.troef ? 'troef' : k.naar != null ? 'naar' : k.stappen ? 'stappen' : k.iedereen ? 'iedereen' : k.geld ? 'geld' : 'geen';
+      if (ef === 'afwas' || ef === 'troef') n[ef] = true;
       else if (ef === 'naar') { const x = getal(k.naar, 0, `Het vak waar ${wie.toLowerCase()} naartoe stuurt`); if (x >= N) meld(`${wie} stuurt naar vak ${x + 1}, maar er zijn maar ${N} vakken.`); n.naar = Math.min(N - 1, x); }
       else if (ef !== 'geen') n[ef] = getal(k[ef], 0, `Het ${ef === 'stappen' ? 'aantal stappen' : 'bedrag'} van ${wie.toLowerCase()}`, { min: true });
       return n;
     });
   }
+  // quizvragen; een versie van voor de quiz krijgt de standaardvragen (zo speelt het spel hem ook)
+  if (o.quiz != null && !Array.isArray(o.quiz)) meld('De quizvragen zijn beschadigd.');
+  const quiz = Array.isArray(o.quiz) ? o.quiz : BASIS.quiz || [];
+  if (quiz.length > MAX_QUIZ) meld(`Er passen hoogstens ${MAX_QUIZ} quizvragen in een versie; hier staan er ${quiz.length} in.`);
+  e.quiz = quiz.slice(0, MAX_QUIZ).map((q, i) => {
+    const wie = `quizvraag ${i + 1}`;
+    if (!q || typeof q !== 'object' || !Array.isArray(q.opties)) { meld(`Q${wie.slice(1)} is leeg of kapot.`); return { vraag: '', opties: ['', ''], goed: 0 }; }
+    const opties = q.opties.slice(0, 4).map(x => tekst(x, MAX_ANTW, '', `Een antwoord bij ${wie}`));
+    while (opties.length < 2) opties.push('');
+    let goed = getal(q.goed, 0, `Het goede antwoord bij ${wie}`);
+    if (goed >= opties.length) { meld(`Bij ${wie} bestaat het goede antwoord niet.`); goed = 0; }
+    return { vraag: tekst(q.vraag, MAX_VRAAG, '', `De tekst van ${wie}`), opties, goed };
+  });
   return streng && fout.length ? { fout } : { editie: e };
 }
 
@@ -448,7 +473,7 @@ function zet(pad, w) { const d = pad.split('.'); let o = E; for (let i = 0; i < 
 function haal(pad) { return pad.split('.').reduce((o, k) => (o == null ? o : o[k]), E); }
 const editie = () => Object.fromEntries(VELDEN.map(k => [k, E[k]]));
 const kortNaam = v => String(v.kort || String(v.naam).replace(/^(De|Het|Een) /, ''));   // zelfde regel als in het spel
-const effectVan = k => k.afwas ? 'afwas' : k.naar != null ? 'naar' : 'stappen' in k ? 'stappen' : 'iedereen' in k ? 'iedereen' : 'geld' in k ? 'geld' : 'geen';
+const effectVan = k => k.afwas ? 'afwas' : k.troef ? 'troef' : k.naar != null ? 'naar' : 'stappen' in k ? 'stappen' : 'iedereen' in k ? 'iedereen' : 'geld' in k ? 'geld' : 'geen';
 const kb = n => n < 1000 ? n + ' tekens' : n < 1e6 ? Math.round(n / 1000) + ' kB' : (n / 1e6).toFixed(1).replace('.', ',') + ' MB';
 const bedrag = n => E.munt + Math.abs(n);
 
@@ -457,6 +482,7 @@ function effectZin(k) {
   const ef = effectVan(k), w = k[ef];
   return ef === 'geen' ? 'Er gebeurt verder niets.'
     : ef === 'afwas' ? 'De speler moet naar de afwasdienst.'
+    : ef === 'troef' ? 'De speler krijgt een troef.'
     : ef === 'naar' ? `De speler gaat naar ${E.vakken[w] ? E.vakken[w].naam : 'een vak'}.`
     : ef === 'stappen' ? (w ? `De speler gaat ${Math.abs(w)} ${Math.abs(w) === 1 ? 'vak' : 'vakken'} ${w < 0 ? 'terug' : 'vooruit'}.` : 'Vul een aantal vakken in.')
     : ef === 'iedereen' ? (w ? (w < 0 ? `De speler betaalt iedere andere speler ${bedrag(w)}.` : `De speler krijgt ${bedrag(w)} van iedere andere speler.`) : 'Vul een bedrag in.')
@@ -489,10 +515,10 @@ function kaartFout(k) {
   return '';
 }
 function kaartHtml(s, k, i) {
-  const p = `kaarten.${s}.${i}`, ef = effectVan(k), w = ef === 'geen' || ef === 'afwas' ? '' : k[ef];
+  const p = `kaarten.${s}.${i}`, ef = effectVan(k), w = ['geen', 'afwas', 'troef'].includes(ef) ? '' : k[ef];
   const waarde = ef === 'naar'
     ? `<label>Welk vak<select data-eff-w="${p}">${E.vakken.map((v, n) => `<option value="${n}" ${n === +w ? 'selected' : ''}>${n + 1}. ${esc(v.naam)}</option>`).join('')}</select></label>`
-    : ef === 'geen' || ef === 'afwas' ? ''
+    : ['geen', 'afwas', 'troef'].includes(ef) ? ''
     : `<label>${ef === 'stappen' ? 'Aantal vakken (met een min ervoor = terug)' : 'Bedrag (met een min ervoor = betalen)'}<input type="number" inputmode="text" data-eff-w="${p}" value="${esc(w)}"></label>`;
   const eigenFoto = k.foto && k.foto.startsWith('data:');
   const fout = kaartFout(k);
@@ -532,7 +558,7 @@ function tekenKaarten(s, focus) {
   $('#n-' + s).textContent = `(${E.kaarten[s].length})`;
   if (focus) { const el = document.querySelector(focus); if (el) el.focus({ preventScroll: true }); }
 }
-function kaartBij(el) { const d = el.closest('details.kaart'); if (!d) return null; const [s, i] = d.dataset.k.split('.'); return { d, s, i: +i, k: E.kaarten[s][+i] }; }
+function kaartBij(el) { const d = el.closest('details.kaart[data-k]'); if (!d) return null; const [s, i] = d.dataset.k.split('.'); return { d, s, i: +i, k: E.kaarten[s][+i] }; }
 // na typen: alleen voorbeeld, teller en kop verversen, zodat de cursor blijft staan
 function ververs(el) {
   const x = kaartBij(el); if (!x) return;
@@ -541,12 +567,47 @@ function ververs(el) {
   x.d.querySelector('textarea').classList.toggle('mis', !x.k.tekst.trim());
   x.d.querySelector('[data-effzin]').textContent = effectZin(x.k) + ' Zet dit ook in de tekst, want het spel laat alleen de tekst zien.';
   // koppen en meldingen van alle kaarten (dubbele teksten kunnen ook bij een andere kaart horen)
-  $$('details.kaart').forEach(d => { const [s, i] = d.dataset.k.split('.'), k = E.kaarten[s][+i], f = kaartFout(k); d.querySelector('summary').innerHTML = kop(k); const b = d.querySelector('[data-kfout]'); b.textContent = f; b.classList.toggle('hidden', !f); });
+  $$('details.kaart[data-k]').forEach(d => { const [s, i] = d.dataset.k.split('.'), k = E.kaarten[s][+i], f = kaartFout(k); d.querySelector('summary').innerHTML = kop(k); const b = d.querySelector('[data-kfout]'); b.textContent = f; b.classList.toggle('hidden', !f); });
 }
 function kiesStapel(s) {
   stapel = s;
-  STAPELS.forEach(x => { $('#k-' + x).classList.toggle('hidden', x !== s); document.querySelector(`[data-stapel="${x}"]`).setAttribute('aria-pressed', x === s); });
+  TABS.forEach(x => { $('#k-' + x).classList.toggle('hidden', x !== s); document.querySelector(`[data-stapel="${x}"]`).setAttribute('aria-pressed', x === s); });
+  $('#bNieuw').textContent = s === 'quiz' ? '+ Nieuwe quizvraag' : '+ Nieuwe kaart';
 }
+
+// ---------------------------------------------------------------- quizvragen
+function vraagFout(q) {
+  const t = q.vraag.trim().toLowerCase(), a = q.opties.map(x => x.trim().toLowerCase()), vol = a.filter(Boolean);
+  if (!t) return 'Deze vraag heeft nog geen tekst.';
+  if (vol.length < 2) return 'Vul minstens twee antwoorden in.';
+  if (!a[q.goed]) return 'Kies welk antwoord goed is.';
+  if (new Set(vol).size < vol.length) return 'Twee antwoorden zijn hetzelfde.';
+  if (E.quiz.filter(x => x.vraag.trim().toLowerCase() === t).length > 1) return 'Deze vraag staat er twee keer in.';
+  return '';
+}
+const vraagKop = (q, f = vraagFout(q)) => `<span class="s-ico" aria-hidden="true">${pl('🎤')}</span><span class="s-tekst">${esc(q.vraag.trim() || 'Nieuwe vraag (nog leeg)')}</span>${f ? `<span class="s-let" title="${esc(f)}">let op</span>` : ''}`;
+function tekenQuiz(focus) {
+  $('#n-quiz').textContent = `(${E.quiz.length})`;
+  $('#vragen').innerHTML = E.quiz.map((q, i) => { const f = vraagFout(q); return `<details class="kaart" data-q="${i}" ${open.has(q) ? 'open' : ''}><summary>${vraagKop(q, f)}</summary><div class="k-in">
+    <label>Vraag<textarea data-qv maxlength="${MAX_VRAAG}" placeholder="Bijv. Wat had Ria op haar eerste werkdag bij zich?">${esc(q.vraag)}</textarea><span class="teller" data-teller>${q.vraag.length} van ${MAX_VRAAG} tekens</span></label>
+    <fieldset class="q-opties"><legend>Antwoorden: 2 tot 4. Zet het rondje bij het goede antwoord.</legend>
+      ${[0, 1, 2, 3].map(n => `<div class="q-optie ${n === q.goed ? 'goed-antw' : ''}"><label class="q-kies"><input type="radio" name="goed${i}" data-qg="${n}" aria-label="Antwoord ${n + 1} is goed" ${n === q.goed ? 'checked' : ''}></label><input data-qo="${n}" maxlength="${MAX_ANTW}" aria-label="Antwoord ${n + 1}" placeholder="Antwoord ${n + 1}${n > 1 ? ' (mag leeg)' : ''}" value="${esc(q.opties[n])}"></div>`).join('')}</fieldset>
+    <div class="let ${f ? '' : 'hidden'}" data-qfout>${esc(f)}</div>
+    <p class="uitleg">Het spel zet de antwoorden elke keer in een andere volgorde.</p>
+    <div class="knoppen"><button type="button" class="rood klein" data-qweg="${i}">Vraag verwijderen</button></div></div></details>`; }).join('') || '<p class="uitleg">Er zijn nog geen vragen. Zonder vragen kiest het spel een ander minispel.</p>';
+  if (focus) { const el = document.querySelector(focus); if (el) el.focus({ preventScroll: true }); }
+}
+function wijzigVraag(el) {
+  const d = el.closest('[data-q]'), q = E.quiz[+d.dataset.q];
+  if ('qv' in el.dataset) q.vraag = el.value;
+  else if (el.dataset.qg) q.goed = +el.dataset.qg;
+  else { while (q.opties.length <= +el.dataset.qo) q.opties.push(''); q.opties[+el.dataset.qo] = el.value; }
+  d.querySelector('[data-teller]').textContent = `${q.vraag.length} van ${MAX_VRAAG} tekens`;
+  d.querySelectorAll('.q-optie').forEach((o, n) => o.classList.toggle('goed-antw', n === q.goed));
+  $$('#vragen [data-q]').forEach(x => { const y = E.quiz[+x.dataset.q], f = vraagFout(y), b = x.querySelector('[data-qfout]'); x.querySelector('summary').innerHTML = vraagKop(y, f); b.textContent = f; b.classList.toggle('hidden', !f); });
+  gewijzigd();
+}
+function vraagErbij(q) { E.quiz.unshift(q); open.add(q); tekenQuiz(); kiesStapel('quiz'); gewijzigd(); }
 
 // ---------------------------------------------------------------- bord
 function tegel(v) {
@@ -599,6 +660,8 @@ function punten() {   // alles wat nog aandacht vraagt: [stap, tekst]
   const tel = {}; alleKaarten().forEach(k => { const t = k.tekst.trim().toLowerCase(); if (t) tel[t] = (tel[t] || 0) + 1; });
   const dub = Object.keys(tel).filter(t => tel[t] > 1);
   if (dub.length) p.push([3, `Dezelfde tekst staat op meer dan één kaart: "${dub[0].slice(0, 40)}${dub[0].length > 40 ? '…' : ''}".`]);
+  const slecht = E.quiz.filter(vraagFout).length;
+  if (slecht) p.push([3, `${slecht} ${slecht === 1 ? 'quizvraag is' : 'quizvragen zijn'} nog niet af (zie Quiz). Vragen die niet compleet zijn, doen niet mee.`]);
   const leegVak = E.vakken.map((v, i) => String(v.naam).trim() ? 0 : i + 1).filter(Boolean);
   if (leegVak.length) p.push([4, `Vak ${leegVak.join(', ')} heeft geen naam.`]);
   const namen = {}; E.vakken.forEach((v, i) => { if (v.type === 'kaart') return; const n = String(v.naam).trim().toLowerCase(); if (n) (namen[n] = namen[n] || []).push(i + 1); });
@@ -643,7 +706,7 @@ function tekenAlles() {
   $$('#rondes option[data-eigen]').forEach(o => o.remove());
   if (![...r.options].some(o => o.value === m)) r.insertAdjacentHTML('beforeend', `<option value="${esc(m)}" data-eigen>${esc(m)} rondes</option>`);
   r.value = m;
-  STAPELS.forEach(s => tekenKaarten(s)); tekenVakken(); toonLink(); bijwerken();
+  STAPELS.forEach(s => tekenKaarten(s)); tekenQuiz(); tekenVakken(); toonLink(); bijwerken();
 }
 
 // ---------------------------------------------------------------- invoer
@@ -651,6 +714,7 @@ let kiesPad = '';
 $('#kiezerRooster').innerHTML = Object.keys(BEELD).filter((e, i, a) => a.findIndex(x => BEELD[x] === BEELD[e]) === i).map(e => `<button type="button" class="sec" data-beeld="${e}" aria-label="${BEELD[e].replace(/^p-/, '')}">${pl(e)}</button>`).join('');
 document.addEventListener('input', e => {
   const el = e.target;
+  if ('qv' in el.dataset || el.dataset.qo || el.dataset.qg) return wijzigVraag(el);
   if (el.dataset.p) {
     if (el.type === 'file') return;
     zet(el.dataset.p, 'n' in el.dataset ? Math.max(0, Math.round(+el.value) || 0) : el.value);
@@ -663,8 +727,8 @@ document.addEventListener('change', e => {
   const el = e.target;
   if (el.dataset.eff) {
     const k = haal(el.dataset.eff), s = el.dataset.eff.split('.')[1];
-    ['geld', 'iedereen', 'stappen', 'naar', 'afwas'].forEach(x => { delete k[x]; });
-    if (el.value === 'afwas') k.afwas = true;
+    ['geld', 'iedereen', 'stappen', 'naar', 'afwas', 'troef'].forEach(x => { delete k[x]; });
+    if (el.value === 'afwas' || el.value === 'troef') k[el.value] = true;
     else if (el.value === 'naar') k.naar = 0;
     else if (el.value === 'stappen') k.stappen = 3;
     else if (el.value !== 'geen') k[el.value] = 50;
@@ -673,7 +737,7 @@ document.addEventListener('change', e => {
   if (el.dataset.foto) kiesFoto(el);
   if (el.id === 'oWa') { const n = nummer(el.value); if (n !== el.value) { el.value = n; zet('organisator.whatsapp', n); toonLink(); } }
 });
-document.addEventListener('toggle', e => { const x = e.target.matches && e.target.matches('details.kaart') && kaartBij(e.target); if (x && x.k) { if (e.target.open) open.add(x.k); else open.delete(x.k); } }, true);
+document.addEventListener('toggle', e => { const v = e.target.matches && e.target.matches('[data-q]') && E.quiz[+e.target.dataset.q]; if (v) { if (e.target.open) open.add(v); else open.delete(v); } const x = e.target.matches && e.target.matches('details.kaart[data-k]') && kaartBij(e.target); if (x && x.k) { if (e.target.open) open.add(x.k); else open.delete(x.k); } }, true);
 document.addEventListener('click', e => {
   const b = e.target.closest('button,a'); if (!b) return;
   const d = b.dataset;
@@ -687,6 +751,7 @@ document.addEventListener('click', e => {
     return gewijzigd();
   }
   if (b.id === 'kiezerDicht') return $('#kiezer').close();
+  if (d.qweg) { if (confirm('Deze vraag verwijderen?')) { open.delete(E.quiz[+d.qweg]); E.quiz.splice(+d.qweg, 1); tekenQuiz(); gewijzigd(); } return; }
   if (d.weg) {
     const [s, i] = d.weg.split('.');
     if (E.kaarten[s].length < 2) return meld('Elke stapel heeft minstens één kaart nodig. Pas deze kaart aan in plaats van hem te verwijderen.', true);
@@ -702,6 +767,10 @@ document.addEventListener('click', e => {
   if (b.matches('#nakijk a')) { e.preventDefault(); naarStap(b.getAttribute('href').slice(5), true); }
 });
 $('#bNieuw').onclick = () => {
+  if (stapel === 'quiz') {
+    if (E.quiz.length >= MAX_QUIZ) return meld(`Er passen hoogstens ${MAX_QUIZ} vragen in een versie.`, true);
+    vraagErbij({ vraag: '', opties: ['', ''], goed: 0 }); return document.querySelector('[data-q="0"] textarea').focus();
+  }
   const k = { tekst: '', ico: stapel === 'herinnering' ? '📸' : '🎉', anim: 'stuiter', geld: 50 };
   E.kaarten[stapel].unshift(k); open.add(k); tekenKaarten(stapel, `[data-p="kaarten.${stapel}.0.tekst"]`); gewijzigd();
 };
@@ -765,6 +834,16 @@ $('#bPlak').onclick = () => {
   if (!t) { meld('Plak eerst een inzending in het vak.', true); return $('#plak').focus(); }
   const veld = n => ((new RegExp('^\\s*' + n + ':[ \\t]*(.*)$', 'mi').exec(t) || [])[1] || '').trim();
   const van = veld('Van'), wanneer = veld('Wanneer'), soort = veld('Soort').toLowerCase();
+  if (soort === 'quizvraag') {
+    const net = (x, n) => x.replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, n);
+    const vraag = net(veld('Vraag'), MAX_VRAAG), opties = [veld('Goed'), ...[...t.matchAll(/^\s*Fout:[ \t]*(.*)$/gmi)].map(m => m[1])].map(x => net(x, MAX_ANTW));
+    const fout = opties.slice(1).filter(Boolean).slice(0, 3);
+    if (!vraag || !opties[0] || !fout.length) return meld('Deze quizvraag is niet compleet. Plak het hele bericht, met de regels Vraag, Goed en Fout.', true);
+    if (E.quiz.length >= MAX_QUIZ) return meld(`Er passen hoogstens ${MAX_QUIZ} vragen in een versie. Verwijder er eerst een.`, true);
+    vraagErbij({ vraag, opties: [opties[0], ...fout], goed: 0 });
+    $('#plak').value = ''; naarStap(3, false); meld(`Quizvraag${van ? ' van ' + van.slice(0, 40) : ''} overgenomen. Hij staat bovenaan bij Quiz.`);
+    return document.querySelector('[data-q="0"]').scrollIntoView({ block: 'center' });
+  }
   // het verhaal staat na de regels met Van/Soort/Wanneer; ontbreken die, dan is alles het verhaal
   const regels = t.split('\n'); let begin = -1;
   regels.forEach((r, i) => { if (/^\s*(Inzending voor|Van:|Soort:|Wanneer:)/i.test(r)) begin = i; });
@@ -830,7 +909,7 @@ function laadVersie(ruw) {
   E = r.editie; open.clear(); $('#imp').value = ''; $('#impBestand').value = '';
   tekenAlles();
   if (bewaar(true)) meld(`"${E.titel}" is geladen en bewaard op dit toestel.`);
-  box.innerHTML = `<div class="goed">De versie "${esc(E.titel)}" is geladen: ${E.kaarten.herinnering.length + E.kaarten.verrassing.length} kaarten en ${N} vakken.</div>`;
+  box.innerHTML = `<div class="goed">De versie "${esc(E.titel)}" is geladen: ${E.kaarten.herinnering.length + E.kaarten.verrassing.length} kaarten, ${E.quiz.length} quizvragen en ${N} vakken.</div>`;
   return true;
 }
 $('#bImp').onclick = () => laadVersie($('#imp').value);

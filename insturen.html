@@ -53,6 +53,9 @@ details>summary{cursor:pointer;color:var(--goud);font-weight:700;min-height:44px
 .vragen{display:grid;gap:.45rem;margin-top:.3rem}
 .vragen button{text-align:left;font-weight:600;font-size:.9rem;min-height:44px;padding:.5em .8em;background:var(--nacht-2);color:var(--tekst);box-shadow:inset 0 0 0 2px var(--lijn)}
 .knoppen{display:grid;gap:.6rem}
+.wissel{display:grid;grid-template-columns:1fr 1fr;gap:.4rem}
+.wissel button[aria-pressed=false]{background:transparent;color:var(--zacht);border:2px solid var(--lijn)}
+#blokQuiz{display:grid;gap:.75rem}
 
 /* Stijl bordspel: zelfde rustige vlakke stijl als het spel */
 :root{--goud:#f0a34e;--goud-diep:#c97f2c;--inkt:#263453;--inkt-zacht:#5d6b8a;--creme-2:#e7e1d0;--rood:#e8776a;--rood-diep:#b9503f;--rood-licht:#f3a79d;--groen:#99c0a5;--groen-diep:#5f8f70;--blauw:#91b5cd;
@@ -77,7 +80,7 @@ input[type=file]::file-selector-button{background:var(--creme);color:var(--inkt)
 <main>
   <span class="slinger" aria-hidden="true"></span>
   <h1 id="t">Stuur je verhaal in</h1>
-  <p id="intro">Ken jij een mooi verhaal, een blunder of een weetje over de jubilaris? Schrijf het hier op. De leukste inzendingen worden kaarten in het spel dat we op het feest spelen.</p>
+  <p id="intro">Ken jij een mooi verhaal, een blunder of een weetje over de jubilaris? Schrijf het hier op, of bedenk een quizvraag. De leukste inzendingen komen in het spel dat we op het feest spelen.</p>
 
   <div class="let hidden" id="geenOrg">
     <b>Deze link is niet compleet</b>
@@ -85,13 +88,26 @@ input[type=file]::file-selector-button{background:var(--creme);color:var(--inkt)
   </div>
 
   <form class="blok" id="form" novalidate>
+    <div class="wissel" role="group" aria-label="Wat wil je insturen?">
+      <button type="button" data-wat="verhaal" aria-pressed="true">Een verhaal</button>
+      <button type="button" data-wat="quiz" aria-pressed="false">Een quizvraag</button>
+    </div>
     <label>Jouw naam<input id="naam" maxlength="40" autocomplete="name" required>
-      <span class="fout hidden" id="fNaam">Vul je naam in, dan weten we van wie het verhaal komt.</span></label>
-    <label>Wat voor verhaal is het?
+      <span class="fout hidden" id="fNaam">Vul je naam in, dan weten we wie dit instuurt.</span></label>
+    <div id="blokQuiz" class="hidden">
+      <small>Bedenk een vraag over de jubilaris met een goed antwoord en een of meer foute. Op het feest raadt iedereen mee.</small>
+      <label>Jouw vraag<input id="qVraag" maxlength="160" autocomplete="off" placeholder="Bijv. Wat had Ria op haar eerste werkdag bij zich?"></label>
+      <label>Het goede antwoord<input id="qGoed" maxlength="60" autocomplete="off" placeholder="Bijv. Een rol drop"></label>
+      <label>Een fout antwoord<input id="qFout1" maxlength="60" autocomplete="off" placeholder="Bijv. Haar kat"></label>
+      <label>Nog een fout antwoord (mag leeg)<input id="qFout2" maxlength="60" autocomplete="off"></label>
+      <label>Nog een fout antwoord (mag leeg)<input id="qFout3" maxlength="60" autocomplete="off"></label>
+      <span class="fout hidden" id="fQuiz" role="alert"></span>
+    </div>
+    <label class="v-deel">Wat voor verhaal is het?
       <select id="soort"><option>Anekdote</option><option>Weetje</option><option>Blunder</option><option>Mooie herinnering</option></select>
     </label>
-    <label>Wanneer was het ongeveer? (mag leeg)<input id="jaar" maxlength="30" placeholder="Bijv. zomer 2009"></label>
-    <details id="hulp">
+    <label class="v-deel">Wanneer was het ongeveer? (mag leeg)<input id="jaar" maxlength="30" placeholder="Bijv. zomer 2009"></label>
+    <details id="hulp" class="v-deel">
       <summary>Geen idee wat je moet schrijven? Kies een vraag</summary>
       <div class="vragen">
         <button type="button" data-begin="Het grappigste moment was toen " data-soort="Anekdote">Wat is het grappigste dat jullie samen meemaakten?</button>
@@ -102,13 +118,13 @@ input[type=file]::file-selector-button{background:var(--creme);color:var(--inkt)
         <button type="button" data-begin="We leerden elkaar kennen toen " data-soort="Mooie herinnering">Hoe leerden jullie elkaar kennen?</button>
       </div>
     </details>
-    <label>Jouw verhaal<textarea id="tekst" maxlength="1000" required placeholder="Bijv. Weet je nog dat we met de hele afdeling vastzaten in de lift en jij als enige een rol drop bij je had?"></textarea>
+    <label class="v-deel">Jouw verhaal<textarea id="tekst" maxlength="1000" required placeholder="Bijv. Weet je nog dat we met de hele afdeling vastzaten in de lift en jij als enige een rol drop bij je had?"></textarea>
       <span class="onder"><span id="tip">Kort is prima: twee of drie zinnen passen precies op een kaart.</span><span id="teller">0 tekens</span></span>
       <span class="fout hidden" id="fTekst">Schrijf eerst je verhaal.</span></label>
     <div class="knoppen">
       <button type="button" class="groen" id="wa">Verstuur via WhatsApp</button>
       <button type="button" id="mail">Verstuur via e-mail</button>
-      <button type="button" class="sec" id="kopie">Kopieer mijn verhaal</button>
+      <button type="button" class="sec" id="kopie">Kopieer mijn inzending</button>
     </div>
     <small id="voet">Je verhaal wordt klaargezet in een bericht aan de organisator. Heb je er een foto of filmpje bij? Stuur die daarna in hetzelfde gesprek mee.</small>
   </form>
@@ -118,8 +134,8 @@ input[type=file]::file-selector-button{background:var(--creme);color:var(--inkt)
     <p id="klaarTekst"></p>
     <ol id="klaarStappen"></ol>
     <div class="knoppen">
-      <button type="button" id="nogEen">Het is verstuurd: nog een verhaal insturen</button>
-      <button type="button" class="sec" id="terug">Het lukte niet: terug naar mijn verhaal</button>
+      <button type="button" id="nogEen">Het is verstuurd: nog iets insturen</button>
+      <button type="button" class="sec" id="terug">Het lukte niet: terug naar mijn inzending</button>
     </div>
   </div>
 </main>
@@ -165,9 +181,32 @@ document.querySelectorAll('.vragen button').forEach(b => b.onclick = () => {
   $('#soort').value = b.dataset.soort; $('#hulp').open = false;
   t.focus(); t.setSelectionRange(t.value.length, t.value.length); tel();
 });
+// verhaal of quizvraag: het bericht houdt dezelfde eerste regels, zodat de maker beide herkent
+let wat = 'verhaal';
+const Q = ['qVraag', 'qGoed', 'qFout1', 'qFout2', 'qFout3'], ding = () => wat === 'quiz' ? 'quizvraag' : 'verhaal';
+function kiesWat(w) {
+  wat = w === 'quiz' ? 'quiz' : 'verhaal';
+  document.querySelectorAll('[data-wat]').forEach(b => b.setAttribute('aria-pressed', b.dataset.wat === wat));
+  document.querySelectorAll('.v-deel').forEach(x => x.classList.toggle('hidden', wat === 'quiz'));
+  $('#blokQuiz').classList.toggle('hidden', wat !== 'quiz');
+}
+document.querySelectorAll('[data-wat]').forEach(b => b.onclick = () => kiesWat(b.dataset.wat));
+try { const q = JSON.parse(opslag.get('jubConceptQuiz') || '[]'); Q.forEach((id, i) => { if (typeof q[i] === 'string') $('#' + id).value = q[i]; }); if (q.some && q.some(Boolean) && !$('#tekst').value) kiesWat('quiz'); } catch (e) {}
+Q.forEach(id => $('#' + id).addEventListener('input', () => { $('#fQuiz').classList.add('hidden'); $('#' + id).classList.remove('mis'); opslag.set('jubConceptQuiz', JSON.stringify(Q.map(x => $('#' + x).value))); }));
 $('#form').addEventListener('submit', e => e.preventDefault());
 
+function quizBericht(n) {
+  const net = id => $('#' + id).value.replace(/\s+/g, ' ').trim(), [vraag, goed, ...fout] = Q.map(net), los = fout.filter(Boolean), alle = [goed, ...los].map(x => x.toLowerCase());
+  const mis = !vraag ? ['qVraag', 'Schrijf eerst je vraag.'] : !goed ? ['qGoed', 'Vul het goede antwoord in.'] : !los.length ? ['qFout1', 'Vul minstens een fout antwoord in.'] : new Set(alle).size < alle.length ? ['qFout1', 'Twee antwoorden zijn hetzelfde.'] : null;
+  $('#fNaam').classList.toggle('hidden', !!n); $('#naam').classList.toggle('mis', !n);
+  Q.forEach(id => $('#' + id).classList.toggle('mis', !!mis && mis[0] === id));
+  $('#fQuiz').textContent = mis ? mis[1] : ''; $('#fQuiz').classList.toggle('hidden', !mis);
+  if (!n || mis) { $(n ? '#' + mis[0] : '#naam').focus(); return null; }
+  opslag.set('jubNaam', n);
+  return `Inzending voor ${titel}\nVan: ${n}\nSoort: Quizvraag\nWanneer: -\n\nVraag: ${vraag}\nGoed: ${goed}\n${los.map(x => 'Fout: ' + x).join('\n')}`;
+}
 function bericht() {
+  if (wat === 'quiz') return quizBericht($('#naam').value.trim());
   const n = $('#naam').value.trim(), t = $('#tekst').value.trim();
   $('#fNaam').classList.toggle('hidden', !!n); $('#naam').classList.toggle('mis', !n);
   $('#fTekst').classList.toggle('hidden', !!t); $('#tekst').classList.toggle('mis', !t);
@@ -177,10 +216,10 @@ function bericht() {
 }
 function klaar(hoe) {
   const app = hoe === 'wa' ? 'WhatsApp' : 'je mailprogramma';
-  $('#klaarTekst').textContent = hoe === 'kopie' ? 'Je verhaal is gekopieerd, maar nog niet verstuurd.' : `Je verhaal staat klaar in ${app}, maar is nog niet verstuurd.`;
+  $('#klaarTekst').textContent = hoe === 'kopie' ? `Je ${ding()} is gekopieerd, maar nog niet verstuurd.` : `Je ${ding()} staat klaar in ${app}, maar is nog niet verstuurd.`;
   $('#klaarStappen').innerHTML = (hoe === 'kopie'
     ? ['Open WhatsApp of je e-mail en begin een bericht aan de organisator.', 'Houd het tekstvak ingedrukt en kies Plakken.', 'Druk op verzenden.']
-    : [`Ga naar ${app} (die is zojuist geopend).`, o.whatsapp || o.email ? 'Je verhaal staat er al in. Verander er liever niets aan de eerste regels.' : 'Kies de organisator als ontvanger.', 'Druk daar op de verzendknop. Pas dan komt je verhaal aan.', 'Foto of filmpje erbij? Stuur die daarna in hetzelfde gesprek.']
+    : [`Ga naar ${app} (die is zojuist geopend).`, o.whatsapp || o.email ? `Je ${ding()} staat er al in. Verander er liever niets aan${wat === 'quiz' ? '' : ' de eerste regels'}.` : 'Kies de organisator als ontvanger.', 'Druk daar op de verzendknop. Pas dan komt het aan.', 'Foto of filmpje erbij? Stuur die daarna in hetzelfde gesprek.']
   ).map(s => `<li>${s}</li>`).join('');
   $('#form').classList.add('hidden'); $('#klaar').classList.remove('hidden'); $('#klaar').focus(); window.scrollTo(0, 0);
 }
@@ -191,11 +230,11 @@ $('#kopie').onclick = async () => {
   let ok = false;
   try { await navigator.clipboard.writeText(b); ok = true; }
   catch (e) { const h = document.createElement('textarea'); h.value = b; document.body.appendChild(h); h.select(); try { ok = document.execCommand('copy'); } catch (x) {} h.remove(); }
-  if (ok) klaar('kopie'); else { $('#voet').textContent = 'Kopiëren lukt niet vanzelf op dit toestel. Selecteer je verhaal en kopieer het zelf.'; $('#tekst').focus(); $('#tekst').select(); }
+  if (ok) klaar('kopie'); else { $('#voet').textContent = 'Kopiëren lukt niet vanzelf op dit toestel. Stuur het zelf, of gebruik een van de andere knoppen.'; }
 };
-$('#nogEen').onclick = () => { $('#tekst').value = ''; $('#jaar').value = ''; opslag.set('jubConcept', ''); $('#tekst').placeholder = 'Nog een verhaal? Schrijf het hier.'; toon(); };
+$('#nogEen').onclick = () => { if (wat === 'quiz') { Q.forEach(id => { $('#' + id).value = ''; }); opslag.set('jubConceptQuiz', ''); return toon(); } $('#tekst').value = ''; $('#jaar').value = ''; opslag.set('jubConcept', ''); $('#tekst').placeholder = 'Nog een verhaal? Schrijf het hier.'; toon(); };
 $('#terug').onclick = toon;
-function toon() { $('#klaar').classList.add('hidden'); $('#form').classList.remove('hidden'); tel(); $('#tekst').focus(); }
+function toon() { $('#klaar').classList.add('hidden'); $('#form').classList.remove('hidden'); tel(); $(wat === 'quiz' ? '#qVraag' : '#tekst').focus(); }
 tel();
 </script>
 </body>

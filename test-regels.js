@@ -5,13 +5,13 @@
 // Spelduur meten (tabel per spelersaantal):  node test-regels.js meet
 // Andere getallen uitproberen zonder config.js te wijzigen:  JUB_CFG='{"salaris":150}' node test-regels.js meet
 const fs = require('fs'), vm = require('vm');
-const ctx = { window: {}, localStorage: {}, console, Math, JSON, Object, Array, Number, String, Set };
+const ctx = { window: {}, localStorage: {}, console, Math, JSON, Object, Array, Number, String, Set, Map };
 ctx.sync = () => { verstuurd++; };         // in de browser verstuurt dit de stand; hier tellen we alleen
 let verstuurd = 0;
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(__dirname + '/config.js', 'utf8'), ctx);
 vm.runInContext(fs.readFileSync(__dirname + '/regels.js', 'utf8') +
-  '\nthis.T = { get S() { return S; }, set S(x) { S = x; }, C, handel, nieuweStand, huur, huurKeer, vermogen, verkoopWaarde, magVersieren, groepVol, ruilbaar, schoon };', ctx);
+  '\nthis.T = { get S() { return S; }, set S(x) { S = x; }, C, handel, nieuweStand, huur, huurKeer, vermogen, verkoopWaarde, magVersieren, groepVol, ruilbaar, schoon, GEBEURTENISSEN, TROEVEN, MAX_TROEF, magTroef, troefDoelen, geefTroef, koopPrijs, slingerKost, uitkoopPrijs, quizVragen, uitBak, nieuweGebeurtenis, startMini };', ctx);
 const { T } = ctx, C = T.C, N = C.vakken.length;
 if (process.env.JUB_CFG) {
   const { huurKeer, ...rest } = JSON.parse(process.env.JUB_CFG);      // huurKeer: alle kale huren zoveel keer
@@ -45,7 +45,7 @@ T.handel.mis = 0;
 Object.defineProperty(T.handel, 'mis', { get: () => echteHandel.mis });
 Object.defineProperty(T.handel, 'fout', { get: () => echteHandel.fout });
 const kies = l => l[Math.floor(Math.random() * l.length)];
-const FASES = ['roll', 'buy', 'veiling', 'done'];
+const FASES = ['roll', 'buy', 'veiling', 'done', 'mini'];
 
 // ---------------------------------------------------------------- de spelstand moet altijd kloppen
 function zuiver(x, pad) {                   // alleen gewone waarden: de stand gaat als JSON naar de andere toestellen
@@ -77,19 +77,31 @@ function controleer(tag) {
   eis(!S.maxRondes || S.ronde <= S.maxRondes, `${tag}: ronde ${S.ronde} voorbij de limiet van ${S.maxRondes}`);
   Object.entries(S.stapels).forEach(([n, st]) => eis(Array.isArray(st) && new Set(st).size === st.length && st.every(i => C.kaarten[n][i]), `${tag}: kaartstapel ${n}`));
   eis(S.log.length <= 30 && S.log.every(t => typeof t === 'string' && !/undefined|NaN|\[object/.test(t)), `${tag}: logregel "${S.log[S.log.length - 1]}"`);
-  if (S.zet) eis(S.zet.seq <= S.rollSeq && Number.isInteger(S.zet.van) && Number.isInteger(S.zet.stappen) && S.zet.stappen >= 0 && S.zet.stappen <= 12 && Array.isArray(S.zet.via) && S.zet.via.length <= 5
+  if (S.zet) eis(S.zet.seq <= S.rollSeq && Number.isInteger(S.zet.van) && Number.isInteger(S.zet.stappen) && S.zet.stappen >= 0 && S.zet.stappen <= 12 && Array.isArray(S.zet.via) && S.zet.via.length <= 7
     && S.zet.via.every(x => (Number.isInteger(x.naar) && !!C.vakken[x.naar]) !== (Number.isInteger(x.stappen) && x.stappen !== 0) && ['kaart', 'afwas'].includes(x.hoe)), `${tag}: pionroute ${JSON.stringify(S.zet)}`);
+  S.players.forEach(p => eis(Array.isArray(p.troef) && p.troef.length <= T.MAX_TROEF && p.troef.every(id => T.TROEVEN[id]) && (p.keuze === undefined || (Number.isInteger(p.keuze) && p.keuze >= 2 && p.keuze <= 12)), `${tag}: troeven van ${p.name}: ${JSON.stringify(p.troef)}`));
+  if (S.gebeurtenis) eis(!!T.GEBEURTENISSEN[S.gebeurtenis.id] && S.gebeurtenis.ronde === S.ronde && S.ronde >= 2, `${tag}: gebeurtenis ${JSON.stringify(S.gebeurtenis)}`);
+  if (S.mini) {
+    const m = S.mini;
+    eis(m.seq === S.miniSeq && ['quiz', 'kaarsjes', 'stop', 'onthoud', 'ballon'].includes(m.soort) && Number.isInteger(m.seed) && m.duur > 0, `${tag}: minispel ${JSON.stringify(m)}`);
+    eis(Object.entries(m.klaar).every(([id, n]) => S.players.some(p => p.id === id) && Number.isInteger(n) && n >= 0 && n <= 100), `${tag}: scores ${JSON.stringify(m.klaar)}`);
+    if (m.soort === 'quiz') eis(typeof m.data.vraag === 'string' && m.data.opties.length >= 2 && m.data.opties.length <= 4 && !!m.data.opties[m.data.goed], `${tag}: quizvraag`);
+    if (m.uitslag) eis(m.uitslag.length === S.players.filter(p => !p.bankrupt).length && m.uitslag.every((u, n) => u.prijs >= 0 && (!n || m.uitslag[n - 1].score >= u.score)), `${tag}: uitslag`);
+    // niemand mag een minispel blokkeren: is iedereen die er is binnen, dan is er een uitslag
+    else eis(S.players.some(p => !p.bankrupt && p.on && !(p.id in m.klaar)), `${tag}: minispel wacht op niemand`);
+  }
   if (S.auction) eis(Number.isInteger(S.auction.n) && S.auction.rest > 0, `${tag}: teller van de veiling`);
   if (S.phase === 'play') {
     const cur = S.players[S.turn];
     eis(cur && !cur.bankrupt, `${tag}: de speler aan de beurt doet niet mee`);
     eis(FASES.includes(S.stage), `${tag}: beurtfase ${S.stage}`);
     eis(S.players.filter(p => !p.bankrupt).length >= 2, `${tag}: spel loopt door met minder dan twee spelers`);
+    eis((S.stage === 'mini') === !!S.mini, `${tag}: minispel en fase lopen niet gelijk`);
     eis((S.stage === 'veiling') === !!S.auction, `${tag}: veiling en veilingfase lopen niet gelijk`);
     if (S.stage === 'buy') eis(S.owner[cur.pos] == null && C.vakken[cur.pos].prijs > 0, `${tag}: koopfase op een vak dat niet te koop is`);
     if (S.auction) eis(S.owner[S.auction.i] == null && Number.isFinite(S.auction.bid) && Array.isArray(S.auction.uit), `${tag}: veiling`);
     if (S.trade) eis(S.trade.from === cur.id && S.players.some(p => p.id === S.trade.to), `${tag}: ruilvoorstel`);
-  } else eis(!S.auction && !S.trade, `${tag}: veiling of ruil buiten het spel`);
+  } else eis(!S.auction && !S.trade && !S.mini, `${tag}: veiling of ruil buiten het spel`);
   if (S.phase === 'end') {
     eis(typeof S.winner === 'string' && Array.isArray(S.eind) && S.eind.length === S.players.length && S.eind[0].name === S.winner, `${tag}: eindstand`);
     eis(S.eind.every((e, n) => !n || S.eind[n - 1].uit < e.uit || (S.eind[n - 1].uit === e.uit && S.eind[n - 1].w >= e.w)), `${tag}: eindstand staat niet op volgorde`);
@@ -137,14 +149,14 @@ function regelTests() {
   T.handel('p0', { t: 'start' }); eis(T.S.phase === 'play', 'start');
   controleer('lobby');
 
-  // rondes tellen en einde op vermogen; in de laatste ronde dubbele huur
+  // rondes tellen en einde op vermogen; in de laatste ronde hogere huur
   S = nieuw(2, 2);
   geef('p1', 3); P(1).cash -= 60;
   const kaal = T.huur(S, 3);
   gooi('p0', 1, 2); eis(P(0).cash === C.startGeld - kaal, 'huur: gewone huur in ronde 1');
   T.handel('p0', { t: 'end' }); eis(T.S.ronde === 1 && T.S.turn === 1, 'ronde: nog ronde 1 bij de tweede speler');
   rustig('p1');
-  eis(T.S.ronde === 2 && T.huur(T.S, 3) === 2 * kaal, 'ronde 2 is de laatste: dubbele huur');
+  eis(T.S.ronde === 2 && T.huur(T.S, 3) === C.finaleHuur * kaal, 'ronde 2 is de laatste: hogere huur');
   T.handel('p0', { t: 'instel', maxRondes: 1 }); eis(T.S.maxRondes === 2, 'instel: limiet kan niet voor de huidige ronde komen te liggen');
   rustig('p0'); rustig('p1');
   S = T.S;
@@ -154,12 +166,12 @@ function regelTests() {
   T.handel('p0', { t: 'opnieuw' });
   eis(T.S.phase === 'lobby' && T.S.maxRondes === 2 && T.S.ronde === 1 && !Object.keys(T.S.owner).length && P(1).cash === C.startGeld, 'opnieuw: schone lei, zelfde rondelimiet');
 
-  // zonder rondelimiet wordt de huur elke tien rondes een keer hoger, zodat ook dat spel eindigt
+  // zonder rondelimiet wordt de huur elke paar rondes een keer hoger, zodat ook dat spel eindigt
   S = nieuw(2, 0); geef('p1', 3);
   const h1 = T.huur(S, 3);
-  S.ronde = C.duurderPer; eis(T.huurKeer(S) === 1 && T.huur(S, 3) === h1, 'duurder: de eerste tien rondes gewone huur');
+  S.ronde = C.duurderPer; eis(T.huurKeer(S) === 1 && T.huur(S, 3) === h1, 'duurder: de eerste rondes gewone huur');
   S.ronde = C.duurderPer + 1; eis(T.huurKeer(S) === 2 && T.huur(S, 3) === 2 * h1, 'duurder: daarna dubbel');
-  S.ronde = 2 * C.duurderPer + 1; eis(T.huur(S, 3) === 3 * h1, 'duurder: en dan driedubbel');
+  S.ronde = 2 * C.duurderPer + 1; eis(T.huur(S, 3) === 4 * h1, 'duurder: en dan vier keer');
   S.maxRondes = 99; eis(T.huurKeer(S) === 1, 'duurder: niet in een spel met rondelimiet');
 
   S = nieuw(2, 0);
@@ -379,12 +391,178 @@ function regelTests() {
   controleer('oud spel');
 }
 
+// ---------------------------------------------------------------- nieuw in v19: gebeurtenissen, troeven, minispelen, quiz
+function nieuweTests() {
+  const A = eersteVan('A'), F = eersteVan('F'), M = C.miniPrijs;
+  let S;
+  const troef = (pid, id, doel) => T.handel(pid, { t: 'troef', id, doel });
+  const metTroef = (n, ...ids) => { S = nieuw(n, 12); P(0).troef = ids; return S; };
+  const gebeurt = (id, ronde = 3) => { S.ronde = ronde; S.gebeurtenis = { id, ronde }; };
+  const straatNa = i => { P(0).pos = (i - 3 + N) % N; gooi('p0', 1, 2); };       // p0 landt op vak i
+
+  // tabellen: alles wat het scherm nodig heeft is er, met een plaatje dat bestaat
+  const beeld = [...fs.readFileSync(__dirname + '/maker.html', 'utf8').matchAll(/'([^' ]+)': '([a-z-]+)'/g)].filter(m => fs.existsSync(__dirname + '/img/vak/' + m[2] + '.webp')).map(m => m[1]);
+  [T.GEBEURTENISSEN, T.TROEVEN].forEach(tab => {
+    eis(Object.keys(tab).length >= 8 && Object.keys(tab).length <= 10, 'tabel: 8 tot 10 regels');
+    Object.entries(tab).forEach(([id, x]) => eis(x.naam && x.tekst && x.tekst.length <= 90 && beeld.includes(x.ico), `tabel: ${id} heeft naam, korte tekst en bekend plaatje`));
+  });
+  Object.values(T.TROEVEN).forEach(x => eis(['voor', 'na', 'altijd'].includes(x.wanneer) && [null, 'speler', 'vak', 'getal'].includes(x.doel), 'troef: wanneer en doel'));
+
+  // troeven: iedereen begint met een, hoogstens drie op zak, een per beurt en alleen op het goede moment
+  S = nieuw(4, 12);
+  eis(S.players.every(p => p.troef.length === 1), 'troef: iedereen begint met een');
+  for (let n = 0; n < 5; n++) T.geefTroef(P(0));
+  eis(P(0).troef.length === 3 && new Set(P(0).troef).size === 3, 'troef: hoogstens drie, geen dubbele');
+  metTroef(3, 'stuur', 'vrijkaart', 'nogeen');
+  eis(T.magTroef(S, 'p0', 'stuur') && !T.magTroef(S, 'p0', 'nogeen') && !T.magTroef(S, 'p1', 'stuur') && !T.magTroef(S, 'p0', 'taxi') && !T.magTroef(S, 'p0', '__proto__') && !T.magTroef(S, 'p9', 'stuur'), 'magTroef: beurt, moment en bezit');
+  ['7', 1, 13, 2.5, null, undefined, NaN, [7]].forEach(d => { troef('p0', 'stuur', d); eis(P(0).troef.length === 3 && !P(0).keuze, `stuur: doel ${JSON.stringify(d)} wordt geweigerd`); });
+  P(0).pos = 3; troef('p0', 'stuur', 5); eis(P(0).keuze === 5 && P(0).troef.length === 2, 'stuur: gekozen');
+  troef('p0', 'vrijkaart'); eis(!P(0).vrij, 'troef: hoogstens een per beurt');
+  T.handel('p0', { t: 'roll' }); eis(S.dice[0] + S.dice[1] === 5 && P(0).pos === 8 && !P(0).keuze, 'stuur: de worp is precies het gekozen aantal');
+  troef('p0', 'nogeen'); eis(S.stage === 'done', 'troef: ook na de worp niet nog een tweede');
+  T.handel('p0', { t: 'end' }); eis(!S.troefOp, 'troef: de volgende mag weer');
+  for (let g = 2; g <= 12; g++) { metTroef(2, 'stuur'); troef('p0', 'stuur', g); T.handel('p0', { t: 'roll' }); eis(S.dice[0] + S.dice[1] === g && (g === 2 || g === 12 || S.dice[0] !== S.dice[1]) && S.dice.every(d => d >= 1 && d <= 6), `stuur: ${g}`); }
+
+  metTroef(2, 'vrijkaart'); geef('p1', F[0]); troef('p0', 'vrijkaart'); straatNa(F[0]);
+  eis(P(0).cash === C.startGeld && P(1).cash === C.startGeld && !P(0).vrij, 'vrijkaartje: een keer geen huur');
+  S.turn = 0; S.stage = 'roll'; straatNa(F[0]); eis(P(0).cash < C.startGeld, 'vrijkaartje: daarna weer wel');
+
+  metTroef(2, 'nogeen'); P(0).pos = C.afwasVak - 3; gooi('p0', 1, 2); eis(S.stage === 'done' && T.magTroef(S, 'p0', 'nogeen'), 'toegift: na je worp');
+  troef('p0', 'nogeen'); eis(S.stage === 'roll' && S.turn === 0, 'toegift: nog een worp');
+  metTroef(2, 'nogeen', 'taxi'); P(0).skip = 1; S.stage = 'done'; eis(!T.magTroef(S, 'p0', 'nogeen') && !T.magTroef(S, 'p0', 'taxi'), 'toegift en partybus: niet vanuit de afwas');
+
+  metTroef(2, 'taxi'); geef('p1', F[0]); P(0).pos = C.afwasVak - 3; gooi('p0', 1, 2);
+  const seq = S.rollSeq; troef('p0', 'taxi', F[0]); eis(P(0).pos === C.afwasVak, 'partybus: niet naar een bezette plek');
+  troef('p0', 'taxi', 0); eis(P(0).pos === C.afwasVak, 'partybus: niet naar Start');
+  troef('p0', 'taxi', F[1]); eis(P(0).pos === F[1] && S.stage === 'buy' && S.rollSeq === seq && S.zet.via[S.zet.via.length - 1].naar === F[1], 'partybus: naar een vrije plek, die te koop is');
+  controleer('partybus'); T.handel('p0', { t: 'buy' }); eis(S.owner[F[1]] === 'p0' && S.stage === 'done', 'partybus: kopen');
+
+  metTroef(3, 'feest'); geef('p0', F[0]); S.stage = 'done'; const kaal = T.huur(S, F[0]); troef('p0', 'feest');
+  eis(T.huur(S, F[0]) === 2 * kaal, 'feest thuis: dubbele huur'); T.handel('p0', { t: 'end' });
+  eis(T.huur(S, F[0]) === 2 * kaal, 'feest thuis: ook in de beurt van een ander'); rustig('p1'); rustig('p2');
+  eis(S.turn === 0 && T.huur(S, F[0]) === kaal, 'feest thuis: stopt bij je eigen beurt');
+
+  metTroef(2, 'slinger'); eis(!T.magTroef(S, 'p0', 'slinger'), 'gratis slinger: niet zonder plek om te versieren');
+  geef('p0', A[0], A[1]); S.level[A[0]] = 4; eis(JSON.stringify(T.troefDoelen(S, 'p0', 'slinger')) === JSON.stringify([A[1]]), 'gratis slinger: niet boven de vier');
+  troef('p0', 'slinger', A[1]); eis(S.level[A[1]] === 1 && P(0).cash === C.startGeld, 'gratis slinger: hangt en kost niets');
+  metTroef(2, 'losknoop'); geef('p1', A[0], A[1]); S.level[A[0]] = 1; troef('p0', 'losknoop', A[1]); eis(P(0).troef.length === 1, 'losgeknoopt: alleen waar iets hangt');
+  troef('p0', 'losknoop', A[0]); eis(!(A[0] in S.level), 'losgeknoopt: slinger weg');
+  metTroef(3, 'corvee'); troef('p0', 'corvee', 'p0'); troef('p0', 'corvee', 'zomaar'); eis(P(0).troef.length === 1, 'afwasbriefje: alleen een ander');
+  troef('p0', 'corvee', 'p1'); eis(P(1).skip === 1, 'afwasbriefje: een beurt afwassen'); rustig('p0'); eis(S.turn === 2, 'afwasbriefje: beurt overgeslagen');
+  metTroef(2, 'graai'); P(1).troef = []; eis(!T.magTroef(S, 'p0', 'graai'), 'greep: niet als niemand iets heeft');
+  P(1).troef = ['taxi']; troef('p0', 'graai', 'p1'); eis(P(0).troef.join() === 'taxi' && !P(1).troef.length, 'greep: troef wisselt van tas');
+  metTroef(2, 'uitkoop'); geef('p1', A[0], A[1], F[0]); S.level[A[0]] = 1; const kost = T.uitkoopPrijs(F[0]);
+  eis(JSON.stringify(T.troefDoelen(S, 'p0', 'uitkoop')) === JSON.stringify([F[0]]), 'handdruk: niet in een kleur met slingers');
+  P(0).cash = kost - 1; eis(!T.magTroef(S, 'p0', 'uitkoop'), 'handdruk: je moet het kunnen betalen'); P(0).cash = 1500;
+  troef('p0', 'uitkoop', F[0]); eis(S.owner[F[0]] === 'p0' && P(0).cash === 1500 - kost && P(1).cash === C.startGeld + kost, 'handdruk: plek tegen geld');
+  metTroef(2, 'corvee'); P(0).cash = -5; eis(!T.magTroef(S, 'p0', 'corvee'), 'troef: niet met schuld');
+  controleer('troeven');
+
+  S = nieuw(2, 12); gebeurt('jackpot'); S.pot = 100; { const b = C.vakken.findIndex(v => v.type === 'belasting'); P(0).pos = b - 4; gooi('p0', 2, 2); }
+  eis(P(0).cash === C.startGeld && S.pot === C.potStart + 100, 'fx: pot winnen en meteen weer storten geeft geen regel van nul');
+
+  // troeven verdienen
+  metTroef(2); P(0).pos = N - 2; gooi('p0', 1, 2); eis(P(0).troef.length === 1, 'troef: langs Start');
+  metTroef(2); geef('p0', F[0]); straatNa(F[0]); eis(P(0).troef.length === 1, 'troef: thuiskomen');
+  metTroef(2); straatNa(C.afwasVak); eis(P(0).troef.length === 1, 'troef: op bezoek bij de afwas');
+  metTroef(2); { const kv = C.vakken.findIndex((v, i) => i > 3 && v.type === 'kaart'), st = C.vakken[kv].stapel; S.stapels[st] = [C.kaarten[st].findIndex(k => k.troef)]; straatNa(kv); eis(P(0).troef.length === 1, 'troef: via een kaart'); }
+
+  // gebeurtenissen
+  S = nieuw(3, 12); gebeurt('rommelmarkt'); straatNa(F[0]);
+  T.handel('p0', { t: 'buy' }); eis(P(0).cash === C.startGeld - Math.ceil(C.vakken[F[0]].prijs / 2), 'rommelmarkt: plek voor de helft');
+  geef('p0', A[0], A[1]); P(0).cash = 1000; T.handel('p0', { t: 'upgrade', i: A[0] }); eis(P(0).cash === 1000 - Math.ceil(C.groepen.A.upgrade / 2), 'rommelmarkt: slinger voor de helft');
+  S = nieuw(3, 12); gebeurt('openhuis'); geef('p1', F[0]); straatNa(F[0]); eis(T.huur(S, F[0]) === 0 && P(0).cash === C.startGeld + 50 && P(1).cash === C.startGeld + 50, 'open huis: allebei geld erbij');
+  S = nieuw(3, 12); geef('p1', F[0]); const h = T.huur(S, F[0]); gebeurt('drukte'); eis(T.huur(S, F[0]) === 2 * h, 'volle bak: dubbele huur');
+  S = nieuw(3, 12); gebeurt('veildag'); straatNa(F[0]); eis(S.stage === 'veiling' && S.auction.i === F[0], 'veilingdag: meteen veilen'); controleer('veilingdag');
+  S = nieuw(3, 12); gebeurt('ruilbeurs');
+  for (let n = 0; n < 2; n++) { T.handel('p0', { t: 'ruil', to: 'p1', give: [], get: [], mg: 10, mv: 0 }); T.handel('p1', { t: 'ruilja' }); }
+  eis(P(0).cash === C.startGeld + 100 - 20 && P(1).cash === C.startGeld + 100 + 20, 'ruilbeurs: alleen de eerste ruil levert iets op');
+  S = nieuw(3, 12); gebeurt('jackpot'); S.pot = 300; P(0).pos = C.afwasVak - 4; gooi('p0', 2, 2); eis(P(0).cash === C.startGeld + 300 && S.pot === C.potStart, 'jackpot: dubbel wint de pot en de pot wordt weer gevuld');
+  S = nieuw(3, 12); geef('p0', A[0]); gebeurt('taxatie'); S.stage = 'done'; const waard = T.verkoopWaarde(S, 'p0'); T.handel('p0', { t: 'sell', i: A[0] }); eis(waard === C.vakken[A[0]].prijs && P(0).cash === C.startGeld + waard, 'taxatiedag: volle prijs');
+  // directe effecten, via een vaste loting
+  const direct = id => { S.ronde = 3; S.schud.geb = [id]; const voor = S.fx; T.nieuweGebeurtenis(); S.fx = voor; };
+  S = nieuw(3, 12); S.players.forEach(p => { p.troef = []; }); direct('cadeautjes'); eis(S.players.every(p => p.troef.length === 1), 'cadeauregen: iedereen een troef');
+  S = nieuw(3, 12); P(1).cash = 2000; direct('rondje'); eis(P(1).cash === 1800 && P(0).cash === C.startGeld + 100, 'rondje: de rijkste trakteert');
+  S = nieuw(3, 12); S.players.forEach(p => { p.cash = 0; }); P(1).cash = 50; direct('rondje'); eis(P(1).cash === 0 && P(2).cash === 25, 'rondje: niemand komt in de schuld');
+  S = nieuw(3, 12); S.players.forEach((p, n) => { p.pos = n * 5; }); direct('stoelendans'); eis(S.players.map(p => p.pos).join() === '5,10,0', 'stoelendans: plekken schuiven door');
+  S = nieuw(3, 12); const pot = S.pot; direct('jackpot'); eis(S.pot === pot + 100, 'jackpot: geld erbij in de pot');
+  // vanaf ronde 2 elke ronde een andere; nooit twee keer dezelfde achter elkaar, en de finale houdt haar eigen huur
+  for (let n = 0; n < 40; n++) {
+    S = nieuw(2, 30); geef('p0', ...A, F[0]); let vorig = null; const eerste = [];
+    eis(!S.gebeurtenis, 'gebeurtenis: niet in ronde 1');
+    for (S.ronde = 2; S.ronde <= 30; S.ronde++) { T.nieuweGebeurtenis(); const id = S.gebeurtenis && S.gebeurtenis.id; eis(id && id !== vorig, `gebeurtenis: na ${vorig} komt ${id}`); vorig = id; if (eerste.length < 10) eerste.push(id); }
+    eis(new Set(eerste).size === 10, 'gebeurtenis: eerst komt alles een keer voorbij'); eis(!['drukte', 'openhuis'].includes(vorig), 'gebeurtenis: finale zonder andere huurregel');
+  }
+
+  // minispel: begint elke tweede ronde, iedereen een keer, en alleen de spelleider sluit af
+  const naarMini = n => { S = nieuw(n, 12); S.gebeurtenis = null; T.startMini(); };
+  S = nieuw(2, 12); rustig('p0'); eis(!S.mini, 'mini: niet midden in een ronde'); rustig('p1');
+  eis(S.ronde === 2 && S.mini && S.stage === 'mini' && S.mini.uitslag === null, 'mini: aan het begin van ronde 2'); controleer('mini');
+  const rs = S.rollSeq; T.handel('p0', { t: 'roll' }); eis(S.rollSeq === rs, 'mini: niemand kan gooien');
+  naarMini(4); let m = S.mini;
+  [101, -1, 1.5, '50', null, NaN, Infinity, [5], undefined].forEach(score => T.handel('p1', { t: 'mini', seq: m.seq, score }));
+  T.handel('p1', { t: 'mini', seq: m.seq + 1, score: 5 }); T.handel('p1', { t: 'mini', score: 5 }); T.handel('p9', { t: 'mini', seq: m.seq, score: 5 }); T.handel('__proto__', { t: 'mini', seq: m.seq, score: 5 });
+  eis(!Object.keys(m.klaar).length, 'mini: foute scores tellen niet');
+  T.handel('p1', { t: 'mini', seq: m.seq, score: 80 }); T.handel('p1', { t: 'mini', seq: m.seq, score: 100 }); eis(m.klaar.p1 === 80, 'mini: een keer inleveren');
+  T.handel('p1', { t: 'miniklaar', seq: m.seq }); T.handel('p0', { t: 'miniverder', seq: m.seq }); T.handel('p0', { t: 'miniklaar', seq: 99 }); eis(S.mini === m && !m.uitslag, 'mini: afsluiten kan alleen de spelleider, en pas als het zover is');
+  P(3).cash = 100; const kas = S.players.map(p => p.cash); S.players.forEach(p => { p.troef = []; });
+  T.handel('p2', { t: 'mini', seq: m.seq, score: 80 }); T.handel('p3', { t: 'mini', seq: m.seq, score: 90 }); T.handel('p0', { t: 'mini', seq: m.seq, score: 0 });
+  eis(m.uitslag && m.uitslag.map(u => u.pid).join() === 'p3,p1,p2,p0', 'mini: uitslag zodra iedereen binnen is');
+  eis(P(3).cash === kas[3] + 2 * M[0] && P(1).cash === kas[1] + M[1] && P(2).cash === kas[2] + M[1] && P(0).cash === kas[0], 'mini: prijzen, gelijke score gelijk, hekkensluiter dubbel');
+  eis(P(3).troef.length === 1 && m.uitslag[0].troef === P(3).troef[0] && !P(1).troef.length && S.fx.lijst.every(e => e.r === 'mini'), 'mini: de winnaar krijgt een troef'); controleer('mini-uitslag');
+  T.handel('p1', { t: 'miniverder', seq: m.seq }); eis(S.mini, 'mini: verder is voor de spelleider');
+  T.handel('p0', { t: 'miniverder', seq: m.seq }); eis(!S.mini && S.stage === 'roll', 'mini: de beurt gaat door');
+  naarMini(3); m = S.mini; T.handel('p0', { t: 'miniklaar', seq: m.seq }); eis(m.uitslag.length === 3 && m.uitslag.every(u => u.score === 0 && u.prijs === 0), 'mini: tijd om, niemand iets ingeleverd');
+  // wie weg is blokkeert niets: niet voor, niet tijdens, en ook niet als het zijn beurt is
+  naarMini(4); m = S.mini; T.handel('p0', { t: 'weg' }); T.handel('p1', { t: 'mini', seq: m.seq, score: 10 }); T.handel('p2', { t: 'mini', seq: m.seq, score: 20 }); eis(!m.uitslag, 'mini: wacht nog op p3');
+  T.handel('p3', { t: 'weg' }); eis(m.uitslag && S.turn === 0, 'mini: wie weggaat houdt de uitslag niet op'); controleer('mini-weg');
+  T.handel('p0', { t: 'miniverder', seq: m.seq }); eis(!S.mini && S.turn === 1, 'mini: daarna slaat de beurt de afwezige over');
+  naarMini(3); T.handel('p1', { t: 'force' }); eis(!S.mini.uitslag, 'mini: force is voor de spelleider'); T.handel('p0', { t: 'force' }); eis(!!S.mini.uitslag, 'mini: force rondt af'); T.handel('p0', { t: 'force' }); eis(!S.mini && S.stage === 'roll' && S.turn === 0, 'mini: en gaat verder');
+  naarMini(3); const ms = S.miniSeq; T.handel('p0', { t: 'stop' }); controleer('mini-stop'); T.handel('p0', { t: 'opnieuw' }); eis(T.S.miniSeq === ms && !T.S.mini, 'mini: volgnummer loopt door in een nieuw spel');
+  S = nieuw(2, 0); C.miniElke = 0; rustig('p0'); rustig('p1'); eis(!S.mini, 'mini: uit te zetten met miniElke 0'); C.miniElke = 2;
+
+  // quiz: vragen uit de editie, anders uit kaarten met 'van', anders een ander spel
+  const schoneQuiz = quiz => T.schoon({ groepen: {}, vakken: [], kaarten: {}, quiz }).quiz;
+  eis(!('quiz' in T.schoon({ groepen: {}, vakken: [], kaarten: {} })), 'quiz: een oude editie krijgt geen leeg veld');
+  [null, 'x', 5, {}, [null], [5], [{}], [{ vraag: 'a', opties: ['x'], goed: 0 }], [{ vraag: '', opties: ['x', 'y'], goed: 0 }], [{ vraag: 'a', opties: ['x', 'y'], goed: 2 }], [{ vraag: 'a', opties: ['x', 'y'], goed: null }], [{ vraag: 'a', opties: ['x', 'y'], goed: 0.5 }], [{ vraag: 'a', opties: ['x', ' '], goed: 1 }], [{ vraag: 'a', opties: 'xy', goed: 0 }], [{ vraag: 'a', opties: ['x', 'x'], goed: 0 }]]
+    .forEach(q => eis(JSON.stringify(schoneQuiz(q)) === '[]', `quiz: ${JSON.stringify(q)} hoort weg te vallen`));
+  eis(JSON.stringify(schoneQuiz([{ vraag: '<b>Wie?</b>', opties: ['', 'Jan', '<i>Piet'], goed: '2' }])) === JSON.stringify([{ vraag: 'bWie?/b', opties: ['Jan', 'iPiet'], goed: 1 }]), 'quiz: html eruit, lege antwoorden weg, goede antwoord blijft goed');
+  const lang = schoneQuiz([{ vraag: 'v'.repeat(999), opties: ['a'.repeat(999), 'b', 'c', 'd', 'e'], goed: 1 }])[0]; eis(lang.vraag.length === 160 && lang.opties[0].length === 60 && lang.opties.length === 4, 'quiz: ingekort');
+  eis(C.quiz.length >= 8 && schoneQuiz(C.quiz).length === C.quiz.length, 'quiz: de standaardvragen kloppen allemaal');
+  const quiz = C.quiz, kaarten = C.kaarten, soorten = () => { const uit = new Set(); for (let n = 0; n < 30; n++) { S = nieuw(2, 12); for (let k = 0; k < 6; k++) { T.startMini(); uit.add(S.mini.soort); controleer('quiz'); if (S.mini.soort === 'quiz') eis(vragenGoed(S.mini.data), 'quiz: goede antwoord blijft goed na husselen'); } } return uit; };
+  let vragenGoed = d => { const q = quiz.find(x => x.vraag === d.vraag); return q.opties[q.goed] === d.opties[d.goed]; };
+  eis(soorten().size === 5, 'mini: alle soorten komen voorbij');
+  delete C.quiz; eis(!T.quizVragen().length && !soorten().has('quiz'), 'quiz: zonder vragen een ander minispel');
+  C.kaarten = { herinnering: [{ tekst: 'lift', van: 'Ria' }, { tekst: 'sloot', van: 'Jan' }, { tekst: 'zonder' }, { tekst: 'taart', van: 'ria ' }], verrassing: kaarten.verrassing };
+  vragenGoed = d => d.vraag.startsWith('Wie vertelde') && d.opties[d.goed] === (d.vraag.includes('sloot') ? 'Jan' : 'Ria') && d.opties.length === 2;
+  eis(T.quizVragen().length === 3 && soorten().has('quiz'), 'quiz: vragen uit ingestuurde verhalen');
+  C.kaarten.herinnering = [{ tekst: 'lift', van: 'Ria' }]; eis(!T.quizVragen().length, 'quiz: met maar een inzender valt er niets te raden');
+  C.quiz = quiz; C.kaarten = kaarten;
+
+  // een bewaard spel van v18, zonder al deze velden, speelt verder
+  S = nieuw(3, 12); ['gebeurtenis', 'mini', 'miniSeq', 'troefOp', 'schud'].forEach(k => { delete S[k]; }); S.players.forEach(p => { delete p.troef; });
+  rustig('p0'); rustig('p1'); rustig('p2'); eis(T.S.ronde === 2 && T.S.gebeurtenis && T.S.mini && T.S.mini.seq === 1, 'oud spel: gaat verder met gebeurtenissen en minispelen'); controleer('oud spel v18');
+}
+
 // ---------------------------------------------------------------- 2. potjes met automatische spelers
 // De automaat speelt ongeveer zoals een mens: koopt meestal, hangt slingers op als er geld over is,
 // probeert af en toe een tweede plek van een kleur te kopen van een ander en verkoopt alleen bij schuld.
 function botZet(nr, tel) {
   const S = T.S, c = S.players[S.turn], r = Math.random();
+  if (S.mini) {
+    const m = S.mini; tel.minis = (tel.minis || 0) + 1;
+    if (m.uitslag) return T.handel('p0', { t: 'miniverder', seq: m.seq });
+    const q = S.players.find(x => !x.bankrupt && x.on && !(x.id in m.klaar));
+    return T.handel(...(q && r < 0.9 ? [q.id, { t: 'mini', seq: m.seq, score: Math.floor(Math.random() * 101) }] : ['p0', { t: 'miniklaar', seq: m.seq }]));
+  }
   S.players.forEach(p => { if (p.skip && Math.random() < 0.3) T.handel(p.id, { t: 'afkoop' }); });
+  const mogelijk = c.troef.filter(id => T.magTroef(S, c.id, id));
+  if (mogelijk.length && Math.random() < 0.5) {
+    const id = kies(mogelijk), n = c.troef.length, doel = T.TROEVEN[id].doel ? kies(T.troefDoelen(S, c.id, id)) : undefined;
+    T.handel(c.id, { t: 'troef', id, doel }); tel.troeven = (tel.troeven || 0) + 1;
+    eis(S.troefOp && (id === 'graai' || c.troef.length <= n), `potje ${nr}: troef ${id} met doel ${doel} hoort te mogen`);
+    return;
+  }
   if (S.stage === 'roll') {
     if (r < 0.15 && !S.trade) {
       const wil = Object.keys(S.owner).map(Number).find(i => S.owner[i] !== c.id && C.vakken[i].groep && T.ruilbaar(S, i, S.owner[i])
@@ -424,7 +602,7 @@ function botZet(nr, tel) {
 }
 function potje(aantal, nr, maxRondes) {
   nieuw(aantal, maxRondes);
-  const tel = { aantal, zetten: 0, beurten: 0, veilingen: 0, ruilen: 0, failliet: 0 };
+  const tel = { aantal, zetten: 0, beurten: 0, veilingen: 0, ruilen: 0, failliet: 0, troeven: 0, minis: 0 };
   let vorige = -1;
   while (T.S.phase === 'play' && tel.zetten < 30000 && fouten <= 5) {
     tel.zetten++;
@@ -455,7 +633,7 @@ function tabel(uit, titel) {
 // ---------------------------------------------------------------- 3. onzin-acties
 const ROMMEL = [undefined, null, 0, -1, 1, 3, 1.5, NaN, Infinity, -Infinity, 1e9, '', 'x', '5', '__proto__', 'constructor', 'toString', [], {}, [1, 2], [-1, 99, 'a', null, 1.5],
   { t: 'roll' }, true, false, 31, 32, 'p0', 'p1', 'A'.repeat(500), '<img src=x onerror=alert(1)>'];
-const ACTIES = ['join', 'weg', 'instel', 'start', 'roll', 'buy', 'pass', 'bod', 'veilpas', 'upgrade', 'sell', 'afkoop', 'end', 'ruil', 'ruilja', 'ruilnee', 'bankrupt', 'force', 'stop', 'opnieuw'];
+const ACTIES = ['join', 'weg', 'instel', 'start', 'roll', 'buy', 'pass', 'bod', 'veilpas', 'upgrade', 'sell', 'afkoop', 'end', 'ruil', 'ruilja', 'ruilnee', 'bankrupt', 'force', 'stop', 'opnieuw', 'troef', 'troef', 'mini', 'miniklaar', 'miniverder'];
 function rommelActie() {
   const r = Math.random();
   if (r < 0.04) return kies(ROMMEL);
@@ -467,6 +645,10 @@ function rommelActie() {
   if (Math.random() < 0.8) a.n = Math.random() < 0.7 ? kies([10, 50, 100]) : kies(ROMMEL);
   if (Math.random() < 0.8) a.to = Math.random() < 0.7 ? 'p' + Math.floor(Math.random() * 7) : kies(ROMMEL);
   if (Math.random() < 0.8) { a.give = lijst(); a.get = lijst(); a.mg = bedrag(); a.mv = bedrag(); }
+  if (Math.random() < 0.8) a.id = Math.random() < 0.8 ? kies(Object.keys(T.TROEVEN)) : kies(ROMMEL);
+  if (Math.random() < 0.8) a.doel = Math.random() < 0.5 ? vak() : Math.random() < 0.6 ? 'p' + Math.floor(Math.random() * 7) : kies(ROMMEL);
+  if (Math.random() < 0.8) a.seq = Math.random() < 0.7 ? T.S.miniSeq : kies(ROMMEL);
+  if (Math.random() < 0.8) a.score = Math.random() < 0.7 ? Math.floor(Math.random() * 120) - 10 : kies(ROMMEL);
   if (Math.random() < 0.5) a.name = kies(ROMMEL);
   if (Math.random() < 0.5) a.maxRondes = Math.random() < 0.6 ? Math.floor(Math.random() * 30) : kies(ROMMEL);
   // einde-acties van de spelleider komen minder vaak door, anders komt geen potje op gang
@@ -496,7 +678,13 @@ function rommelTest(rondes) {
 }
 
 // ---------------------------------------------------------------- uitvoeren
+// de losse basisregels los van gebeurtenissen en minispelen; die hebben hun eigen tests
+const aan = { gebeurtenissen: C.gebeurtenissen, miniElke: C.miniElke, potStart: C.potStart };
+Object.assign(C, { gebeurtenissen: false, miniElke: 0, potStart: 0 });
 regelTests();
+Object.assign(C, aan);
+if (!process.env.JUB_CFG) nieuweTests();
+if (process.argv.includes('los')) { console.log(fouten ? fouten + ' FOUTEN' : 'Losse regels: in orde'); process.exit(fouten ? 1 : 0); }
 console.log(fouten ? 'Losse regels: FOUTEN' : 'Losse regels: in orde');
 const std = C.maxRondes, metLimiet = reeks(MEET ? 500 : 60, std), zonder = reeks(MEET ? 500 : 40, 0);
 eis(metLimiet.every(x => x.uitgespeeld && x.rondes <= std), `een potje met ${std} rondes is niet binnen die rondes geeindigd`);
@@ -505,7 +693,8 @@ eis(zonder.every(x => x.uitgespeeld && x.rondes <= 150), 'een potje zonder ronde
 tabel(metLimiet, `${metLimiet.length} potjes met de standaard rondelimiet (${std} rondes):`);
 tabel(zonder, `${zonder.length} potjes zonder rondelimiet (doorspelen tot er een speler over is):`);
 const alle = [...metLimiet, ...zonder], gem = k => Math.round(alle.reduce((s, x) => s + x[k], 0) / alle.length);
-console.log(`Gemiddeld per potje: ${gem('zetten')} acties, ${gem('veilingen')} veilingen, ${gem('ruilen')} ruilvoorstellen`);
+console.log(`Gemiddeld per potje: ${gem('zetten')} acties, ${gem('veilingen')} veilingen, ${gem('ruilen')} ruilvoorstellen, ${gem('troeven')} troeven`);
+eis(gem('troeven') > 3 && gem('minis') > 3, 'potjes: troeven en minispelen worden gespeeld');
 const rm = rommelTest(MEET ? 60 : 25);
 eis(rm.gegooid > 500, 'onzin-test: het spel kwam niet op gang');
 console.log(`Onzin-test: ${rm.acties} willekeurige en kapotte acties tussen ${rm.gegooid} worpen door; de stand bleef geldig`);
