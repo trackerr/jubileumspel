@@ -584,7 +584,7 @@ function verklein(bestand) {
 }
 let tMeld = 0, meldOp = 0;
 function melding(t, o = {}) {
-  const m = $('#melding'); clearTimeout(tMeld); meldOp = Date.now();
+  const m = $('#melding'); if (!m) return; clearTimeout(tMeld); meldOp = Date.now();
   document.body.classList.toggle('met-melding', !!t);
   if (!t) return m.replaceChildren();
   // staat er een venster open, dan zou de melding erachter verdwijnen: hang hem dan in dat venster
@@ -593,7 +593,7 @@ function melding(t, o = {}) {
   tMeld = setTimeout(() => melding(''), o.knop ? 6500 : o.soort === 'fout' ? 8000 : 4000);
 }
 // wie verder gaat, heeft de melding gezien (ongedaan maken kan altijd nog bovenin)
-document.addEventListener('click', e => { if (Date.now() - meldOp > 1500 && !(e.target.closest && e.target.closest('#melding')) && $('#melding').firstChild) melding(''); }, true);
+document.addEventListener('click', e => { if (Date.now() - meldOp > 1500 && !(e.target.closest && e.target.closest('#melding')) && $('#melding') && $('#melding').firstChild) melding(''); }, true);
 async function kopieer(t, goed = 'Gekopieerd.') {
   let ok = false;
   try { await navigator.clipboard.writeText(t); ok = true; }
