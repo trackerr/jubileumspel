@@ -1,0 +1,224 @@
+/* Aandacht en beweging van het Jubileumspel. Hoort bij het blok "aandacht" in game.js.
+   Er zijn maar een paar bewegingen, elk met een eigen betekenis, van sterk naar zacht:
+     1 roep     een lint dwars over het bord: jij moet iets doen, of er gebeurt iets met jou
+     2 wenk     een gele kring om de knop die nu van jou is; hij wordt sterker als je lang wacht
+     3 reis     wat je krijgt of betaalt gaat zichtbaar naar de plek waar je het terugvindt
+     4 stempel  een klap op iets dat beslist is
+     5 tikje    een korte stuiter op wat verandert: alleen om te weten
+   Regels: alleen kleuren uit de variabelen van style.css; niets hiervan vangt een tik; bewegingen duren kort en alleen de wenk
+   blijft. Wie minder beweging wil (style.css zet dan alle animatie uit) ziet hetzelfde stilstaand: daarom is de gewone opmaak
+   hieronder steeds de zichtbare stand, en komt het bewegen er los bij in een animatie. */
+
+/* ============================== 1 roep ============================== */
+#roep{position:fixed;inset:var(--boven) var(--zij) calc(var(--onder) + var(--b-o)) 0;z-index:26;display:grid;align-items:center;justify-items:center;pointer-events:none;padding-bottom:9vh}
+.lint{--lk:var(--papier);--lt:var(--inkt);display:flex;align-items:center;justify-content:center;gap:.7rem;width:100%;max-width:640px;padding:.85rem 2.1rem .95rem;background:var(--lk);color:var(--lt);text-align:left;
+  clip-path:polygon(0 0,100% 0,calc(100% - 16px) 50%,100% 100%,0 100%,16px 50%);animation:lint-in .42s var(--veer) both}
+#roep{filter:drop-shadow(var(--schaduw-1)) drop-shadow(var(--schaduw-1))}
+.lint b{display:block;font-size:1.72rem;line-height:1.08;font-weight:900;letter-spacing:-.02em;text-wrap:balance}
+.lint small{display:block;margin-top:.12em;font-size:1.04rem;line-height:1.25;font-weight:700}
+.lico{flex:none;display:grid;place-items:center;width:54px;height:54px;border-radius:50%;background:var(--wit);font-size:1.7rem;animation:lico-in .5s .1s var(--veer) both}
+.lico .tk{width:54px;height:54px;padding:8px;vertical-align:0}
+.r-beurt{--lk:var(--letop)}
+.r-plus{--lk:var(--goed)}
+.r-min{--lk:var(--fout);--lt:var(--wit)}
+#roep.weg{opacity:0;transform:translateX(9%);transition:opacity .2s,transform .2s ease-in}
+@keyframes lint-in{from{transform:translateX(-104%)}60%{transform:translateX(1.5%)}}
+@keyframes lico-in{from{transform:scale(0) rotate(-60deg)}}
+/* een nieuwe troef: groot in beeld en dan naar je hand */
+.krijg{display:grid;justify-items:center;gap:.7rem;animation:krijg-in .45s var(--veer) both}
+.krijg-kop{padding:.3em 1.1em .36em;border-radius:99px;background:var(--inkt);color:var(--wit);font-weight:800;font-size:1.05rem;text-align:center}
+.krijg .kaartje-troef{background:var(--letop);color:var(--inkt);width:128px;height:166px;font-size:4rem;border-radius:22px;gap:8px;padding:8px}
+.krijg .kaartje-troef b{font-size:1.05rem}
+@keyframes krijg-in{from{transform:translateY(50px) scale(.4) rotate(-14deg);opacity:0}}
+/* de rand van het scherm */
+#lijst{position:fixed;inset:0;z-index:30;pointer-events:none;--lr:var(--letop);box-shadow:inset 0 0 0 7px var(--lr),inset 0 0 46px 4px var(--lr);opacity:.9}
+#lijst.l-min{--lr:var(--fout)}
+#lijst.l-plus{--lr:var(--goed)}
+#lijst.flits{animation:lijst-flits 1.3s ease-out both}
+#lijst.adem{opacity:.6;animation:lijst-adem 1.7s ease-in-out infinite alternate}
+@keyframes lijst-flits{0%{opacity:0}18%{opacity:1}100%{opacity:0}}
+@keyframes lijst-adem{from{opacity:.2}to{opacity:.75}}
+/* een troef op jou: rood kopje, en de kaart schudt een keer */
+#moment.opjou .mo-kop{background:var(--fout)}
+#moment.opjou .mo-doel{box-shadow:0 0 0 4px var(--fout),var(--schaduw-2)}
+#moment.opjou .troefkaart{animation:moment-in .5s .12s var(--veer) both,schrik .5s .75s both}
+#moment.reist>:not(.gebkaart):not(.troefkaart){opacity:0;transition:opacity .2s}
+#moment.finale .mo-kop{background:var(--letop);color:var(--inkt)}
+/* hoever het spel is: een stip per ronde */
+.mo-kop:has(.rondes){display:grid;justify-items:center;gap:.3em;padding:.4em 1.3em .55em;border-radius:26px}
+.rondes{display:flex;gap:5px}
+.rondes i{width:10px;height:10px;border-radius:50%;box-shadow:inset 0 0 0 2px currentColor;opacity:.75}
+.rondes .was{background:currentColor}
+.rondes .nu{background:var(--letop);box-shadow:0 0 0 2px var(--wit);opacity:1;animation:stip .6s .5s var(--veer) both}
+.finale .rondes .nu{background:var(--hoofd)}
+@keyframes stip{from{transform:scale(2.6)}}
+
+/* ============================== 2 wenk ============================== */
+/* de kring zelf; --w is hoe ver hij buiten de knop ligt */
+.hoofd,.biedknoppen,.zijknop,#bNieuw,#bJoin,#ruilVraag [data-act=ruilja]{position:relative}
+body[data-vraagt=gooi]:not(.bezig) #actie .hoofd.gooi:not(:disabled)::after,
+body[data-vraagt=koop]:not(.bezig) #actie .hoofd[data-act=buy]:not(:disabled)::after,
+body[data-vraagt=rood]:not(.bezig) #actie button.hoofd:not(:disabled)::after,
+body[data-vraagt=kies]:not(.bezig) #actie [data-speeltroef]:not(:disabled)::after,
+body[data-vraagt=klaar]:not(.bezig) #actie .hoofd.klaar:not(:has(.aftel)):not(:disabled)::after,
+#ruilVraag [data-act=ruilja]:not(:disabled)::after,
+#veiling[data-staat=bied] .biedknoppen::after,
+#bStart:not(:disabled)::after,body.naam-ok.gast #bJoin:not(:disabled)::after,body.naam-ok:not(.gast) #bNieuw:not(:disabled)::after{
+  content:"";position:absolute;inset:-6px;border-radius:29px;pointer-events:none;box-shadow:0 0 0 4px var(--letop),0 0 16px 5px var(--letop);opacity:.85;animation:wenk-kring 2.4s ease-in-out infinite}
+/* "klaar" en een ruilvoorstel hoeven niet te trekken: daar is de kring zachter */
+body[data-vraagt=klaar] #actie .hoofd.klaar::after{animation-name:wenk-zacht!important}
+@keyframes wenk-kring{0%,100%{opacity:.18;transform:scale(1)}45%{opacity:1;transform:scale(1.012)}}
+@keyframes wenk-zacht{0%,100%{opacity:0}45%{opacity:.55}}
+/* de gooiknop bewoog al uit zichzelf; dat doet hij nu pas als je even wacht */
+.hoofd.gooi{animation:none}
+.hoofd.gooi .pl{animation:dobbel-wieg 2.4s ease-in-out infinite}
+@keyframes dobbel-wieg{0%,60%,100%{transform:none}70%{transform:rotate(-14deg)}82%{transform:rotate(12deg)}92%{transform:rotate(-5deg)}}
+body.bezig .hoofd.gooi .pl{animation:none}
+/* lang niets gedaan: de knop zelf veert op */
+body[data-wenk="1"] #actie button.hoofd:not(:disabled),body[data-wenk="2"] #actie button.hoofd:not(:disabled),
+body[data-wenk="1"] #ruilVraag [data-act=ruilja],body[data-wenk="2"] #ruilVraag [data-act=ruilja]{animation:wenk-hup 2.4s ease-in-out infinite}
+body[data-wenk="2"] #actie button.hoofd:not(:disabled),body[data-wenk="2"] #ruilVraag [data-act=ruilja]{animation-duration:1.6s}
+@keyframes wenk-hup{0%,55%,100%{transform:none}66%{transform:translateY(-7px) scale(1.02)}78%{transform:translateY(0) scale(1.01,.97)}88%{transform:translateY(-3px)}}
+body[data-vraagt=klaar][data-wenk] #actie button.hoofd.klaar:has(.aftel){animation:none}
+/* een plek kiezen: de keuzes zelf wenken, op de knoppenrij en (in style.css) op het bord */
+body[data-vraagt=kies] .keuzes:not(:has(.aan)) button{box-shadow:inset 0 calc(var(--kh)*-1) 0 var(--kr),0 0 0 3px var(--letop)}
+/* op Bezit valt nu een slinger op te hangen */
+.zijknop.kans{--kn:var(--letop-licht);--kr:var(--letop-diep)}
+.zijknop.kans::before{content:"";position:absolute;left:-4px;top:-6px;width:19px;height:19px;border-radius:50%;background:var(--hoofd);box-shadow:0 0 0 3px var(--papier);animation:stip-adem 1.6s ease-in-out infinite alternate}
+@keyframes stip-adem{from{transform:scale(.8)}to{transform:scale(1.12)}}
+/* de beurt geeft zichzelf door: de knop loopt vol */
+.hoofd.klaar{overflow:hidden}
+.hoofd.klaar:not(:has(.aftel)){overflow:visible}
+.hoofd.klaar span{position:relative}
+.aftel{position:absolute;inset:0 0 7px;background:var(--wit);opacity:.26;transform-origin:0 50%;transform:scaleX(0);animation:volloop 7s linear both}
+@keyframes volloop{to{transform:none}}
+/* beginscherm: eerst je naam */
+body.gast:not(.naam-ok) #naam:not(:focus){box-shadow:0 0 0 4px var(--letop);animation:naam-adem 2.4s ease-in-out infinite}
+@keyframes naam-adem{50%{box-shadow:0 0 0 7px var(--letop)}}
+
+/* ============================== 3 reis ============================== */
+.reis-munt,.reis-geld{position:fixed;left:0;top:0;pointer-events:none;will-change:transform}
+.reis-munt{z-index:44}
+.reis-geld{z-index:46;padding:.1em .7em .14em;border-radius:99px;background:var(--papier);color:var(--inkt);box-shadow:0 0 0 3px var(--wit),var(--schaduw-2);font-weight:900;font-size:1.15rem;letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.reis-geld.bij{background:var(--goed);font-size:1.6rem}
+.reis-geld.af{background:var(--fout-zacht);font-size:1.6rem}
+.fx-raak{animation:fx-raak .45s ease-out both}
+@keyframes fx-raak{35%{transform:scale(1.13)}70%{transform:scale(.97)}}
+.sp.aan .neg{color:var(--hoofd-diep)}      /* leesbaar rood op het gele kaartje */
+.fx-kas{animation:fx-kas .9s ease-out both;transform-origin:0 50%}
+@keyframes fx-kas{20%,60%{transform:scale(1.24)}}
+.toast.bon b{font-size:1.38rem}
+
+/* ============================== 4 stempel ============================== */
+.koopkloon{position:fixed;z-index:27;pointer-events:none;background:var(--papier);color:var(--inkt);border-radius:22px;box-shadow:0 0 0 5px var(--pk,var(--wit)),var(--schaduw-2)}
+.koopkloon .kk-kop{border-radius:22px 22px 0 0}
+.stempel{position:absolute;left:50%;top:66%;translate:-50% -50%;rotate:-9deg;padding:.06em .5em .12em;border:5px solid var(--pk,var(--inkt));border-radius:14px;background:var(--papier);color:var(--inkt);font-size:1.7rem;font-weight:900;letter-spacing:-.01em;white-space:nowrap;animation:stempel .34s cubic-bezier(.5,0,.9,.6) both}
+.koopkloon.mij .stempel{color:var(--goed-diep);border-color:var(--goed-diep);font-size:2.4rem}
+@keyframes stempel{0%{transform:scale(2.6);opacity:0}70%{transform:scale(.9);opacity:1}100%{transform:none}}
+
+/* ============================== 5 tikje ============================== */
+.fx-wissel{animation:fx-wissel .6s var(--veer) both;z-index:1}
+@keyframes fx-wissel{0%{transform:scale(.9)}45%{transform:scale(1.09)}}
+.fx-schrik{animation:schrik .45s both}
+@keyframes schrik{15%,55%{transform:translateX(-9px)}35%,75%{transform:translateX(8px)}100%{transform:none}}
+.fx-paneel>.tekst,.fx-paneel>.sub{animation:paneel-in .34s ease-out both}
+.fx-paneel>.rijtje>:nth-child(2){animation:paneel-in .38s .04s var(--veer) both}
+@keyframes paneel-in{from{transform:translateY(16px);opacity:0}}
+.fx-kaart{animation:kaart-in .5s var(--veer) both}
+@keyframes kaart-in{from{transform:translateY(70px) scale(.7) rotate(4deg);opacity:0}}
+.puntjes{display:inline-flex;white-space:nowrap;gap:3px;margin-left:.4em;vertical-align:.12em}
+.puntjes b{width:.32em;height:.32em;border-radius:50%;background:currentColor;opacity:.55;animation:puntje 1.3s ease-in-out infinite}
+.puntjes b:nth-child(2){animation-delay:.18s}.puntjes b:nth-child(3){animation-delay:.36s}
+@keyframes puntje{0%,60%,100%{opacity:.3;transform:none}30%{opacity:1;transform:translateY(-2px)}}
+
+/* ============================== het paneel: uitleg en nieuws ============================== */
+.tip::before{content:"Tip";margin-right:.45em;padding:.02em .55em .08em;border-radius:99px;background:var(--letop);color:var(--inkt);font-size:.82em;font-weight:900}
+/* niet aan de beurt: waar anders de grote knop staat, lees je wat er net gebeurde */
+.nieuws{--kn:var(--tafel);--kr:var(--tafel);--kt:var(--op-tafel);--kh:0px;min-width:0;min-height:72px;padding:.3em .9em;border-radius:22px;box-shadow:none;text-align:left;font-weight:600;font-size:.97rem;line-height:1.24;display:grid;align-content:center}
+.nieuws small{font-size:.8rem;font-weight:700;color:var(--op-tafel-zacht)}
+.nieuws span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;text-wrap:pretty}
+.nieuws.vers span{animation:nieuws-in .35s ease-out both}
+@keyframes nieuws-in{from{transform:translateY(12px);opacity:0}}
+body.mijnbeurt .nieuws{--kn:var(--papier-2);--kt:var(--inkt)}
+
+/* ============================== veiling en ruil ============================== */
+#veiling.fx-open>.venster,#ruilVraag.fx-open>.venster{animation:venster-in .5s var(--veer)}
+@keyframes venster-in{0%{transform:translateY(100%)}70%{transform:translateY(-1.5%)}}
+.veilklok{display:grid;grid-template-columns:1fr auto;gap:.7rem;align-items:center}
+#veilSec{min-width:1.35em;text-align:right;font-size:1.7rem;font-weight:900;line-height:1;font-variant-numeric:tabular-nums}
+[data-haast="1"] #veilSec{color:var(--fout);font-size:2.3rem}
+[data-haast="1"] .klokbalk{box-shadow:0 0 0 3px var(--fout-licht)}
+[data-haast="1"][data-staat=bied] .biedknoppen::after{animation-duration:.9s}
+.biedknoppen{border-radius:22px}
+.veilkreet{padding:.5em .8em .55em;border-radius:var(--r-m);background:var(--letop-licht);text-align:center;font-size:1.02rem;line-height:1.25;font-weight:600}
+.veilkreet b{font-weight:900}
+.veilkreet.over{background:var(--letop);font-size:1.12rem}
+.goedzo,[data-staat=uit] .veilkreet+.hint{min-height:calc(74px + var(--knop-h) + .85rem);display:grid;align-content:center;justify-content:center}
+.goedzo .puntjes{justify-self:center;margin:.5em 0 0}
+.goedzo{font-size:1.1rem;box-shadow:inset 0 0 0 3px var(--goed-diep)}
+.ruilkanten .krijgt{background:var(--goed-licht)}
+.waard{font-weight:700;color:var(--inkt-zacht);text-align:center}
+.krijgt .waard{color:var(--goed-diep)}
+
+/* ============================== overgangen tussen schermen ============================== */
+#lobby.fx-scherm>*,#home.fx-scherm>*{animation:opkomst .45s var(--veer) both}
+.fx-scherm>:nth-child(2){animation-delay:.05s!important}.fx-scherm>:nth-child(3){animation-delay:.1s!important}
+#game.fx-scherm #boven{animation:van-boven .55s var(--veer) both}
+#game.fx-scherm #onder{animation:van-onder .55s var(--veer) both}
+@keyframes van-boven{from{transform:translateY(-100%)}}
+@keyframes van-onder{from{transform:translateY(100%)}}
+/* een minispel gaat open als een rond doek vanuit het midden */
+#mini.fx-doek{animation:doek .6s cubic-bezier(.4,0,.2,1) both}
+@keyframes doek{from{clip-path:circle(0 at 50% 45%)}to{clip-path:circle(66vmax at 50% 45%)}}
+/* wachtscherm: alleen wie erbij komt springt binnen */
+ul.spelers li:not(.nieuw){animation:none}
+ul.spelers li.nieuw{animation:erbij .55s var(--veer) both}
+@keyframes erbij{0%{transform:scale(.3) rotate(-8deg);opacity:0}}
+/* de startknop blijft in beeld, ook als de lijst en de scancode langer zijn dan het scherm */
+#bStart{position:sticky;bottom:calc(14px + var(--b-o));z-index:3}
+.zowerkt{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,1fr);gap:.4rem;text-align:center}
+.zowerkt li{display:grid;justify-items:center;align-content:start;gap:.15rem;font-size:.86rem;line-height:1.2;color:var(--inkt-zacht);font-weight:600}
+.zowerkt img{width:46px;height:46px;object-fit:contain}
+.zowerkt b{font-size:1rem;color:var(--inkt)}
+
+/* ============================== einde ============================== */
+.trede.ik .blok::after,.rest .ik b::after{content:"jij";padding:.05em .75em .12em;border-radius:99px;background:var(--inkt);color:var(--wit);font-size:.95rem;line-height:1.35;font-weight:800;align-self:start}
+.trede.ik .blok{grid-auto-flow:row;align-content:center}
+.rest .ik b::after{margin-left:.5em;font-size:.78rem}
+.rest .ik{font-weight:900}
+/* de slinger is een breed en dun plaatje: iets groter, anders zie je hem niet */
+.pl[src$="slinger.webp"]{scale:1.35}
+#einde{overflow-x:hidden}
+.ein{position:relative}
+.trom{display:none;position:absolute;left:50%;translate:-50% 0;width:max-content;max-width:92vw;padding:.25em .8em .35em;border-radius:var(--r-l);background:var(--tafel-diep);top:15vh;font-size:1.9rem;font-weight:900;letter-spacing:-.02em;pointer-events:none}
+.spannend .trom{display:block;opacity:0;animation:trom 2.1s both}
+@keyframes trom{0%{opacity:0;transform:scale(.7)}12%,90%{opacity:1}30%,70%{transform:none}94%{opacity:1;transform:scale(1.08)}100%{opacity:0;transform:scale(1.3)}}
+/* met spanning: 3, 2, roffel, en dan pas de naam van de winnaar */
+.spannend .t3 .blok{animation-delay:.25s}.spannend .t3 .wie{animation-delay:.45s}
+.spannend .t2 .blok{animation-delay:.85s}.spannend .t2 .wie{animation-delay:1.05s}
+.spannend .t1 .blok{animation-delay:1.75s}.spannend .t1 .wie{animation-delay:2.05s;animation-name:kroon}
+.spannend h2{animation:kroon .55s 2.1s var(--veer) both}
+.spannend .ein>p,.spannend .rest{animation:opkomst .45s 2.5s var(--veer) both}
+.spannend .beker{animation:kroon .55s 2.1s var(--veer) both,deinen 1.6s 2.7s ease-in-out infinite alternate}
+@keyframes kroon{0%{transform:scale(.2);opacity:0}60%{transform:scale(1.14);opacity:1}}
+
+/* ============================== breed scherm en tv ============================== */
+@media (min-aspect-ratio:1/1) and (min-width:640px){
+  .lint{max-width:760px;padding:1.2rem 3rem 1.3rem}
+  .lint b{font-size:2.5rem}.lint small{font-size:1.3rem}
+  .lico,.lico .tk{width:76px;height:76px}
+  .krijg .kaartje-troef{width:160px;height:206px;font-size:5rem}
+  #lijst{right:0}
+}
+body.tv .lint b{font-size:clamp(2.4rem,4vw,5rem)}
+body.tv .lint small{font-size:clamp(1.2rem,2vw,2.4rem)}
+/* klein scherm: het lint iets lager van hoogte */
+@media (max-height:640px){.lint{padding-block:.55rem .6rem}.lint b{font-size:1.4rem}.lico,.lico .tk{width:42px;height:42px}.krijg .kaartje-troef{width:96px;height:126px;font-size:3rem}}
+
+/* ============================== minder beweging ============================== */
+/* style.css zet alle animatie uit; hier alleen wat dan stilstaand nog duidelijk moet zijn */
+@media (prefers-reduced-motion:reduce){
+  #lijst.adem{opacity:.55}
+  body[data-wenk="2"] #actie button.hoofd:not(:disabled)::after{box-shadow:0 0 0 7px var(--letop)!important}
+  .zweef{transform:translate(-50%,6px)}
+}

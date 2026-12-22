@@ -3,13 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#2b3a5c">
+<meta name="theme-color" content="#0b767d">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="img/icoon-192.png">
 <link rel="apple-touch-icon" href="img/icoon-192.png">
 <title>Het Jubileumspel</title>
-<link rel="stylesheet" href="style.css?v=20">
-<link rel="stylesheet" href="minispel.css?v=20">
+<link rel="stylesheet" href="style.css?v=21">
+<link rel="stylesheet" href="minispel.css?v=21">
+<link rel="stylesheet" href="fx.css?v=21">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 </head>
 <body data-scherm="home">
@@ -89,6 +90,10 @@
     <button id="bStart" data-act="start">Start het spel</button>
     <div class="hint midden" id="lWacht" role="status"></div>
   </div>
+  <div class="kaartje">
+    <h2>Zo werkt het</h2>
+    <ol class="zowerkt"><li><img src="img/vak/dobbel.webp" alt=""><b>Gooi</b>je pion loopt vanzelf</li><li><img src="img/vak/huis.webp" alt=""><b>Koop</b>de plek waar je staat</li><li><img src="img/vak/geld.webp" alt=""><b>Vang huur</b>van wie erop komt</li><li><img src="img/vak/trofee.webp" alt=""><b>Win</b>met het meeste geld en bezit</li></ol>
+  </div>
   <div class="rij"><button class="sec" data-regels>Spelregels</button><button class="sec" data-geluid aria-pressed="true">Geluid aan</button></div>
 </section>
 
@@ -125,6 +130,9 @@
   </div>
   <button id="tvUit" class="sec" data-tv="0" aria-label="Tv-stand uit">Tv-stand uit</button>
 </section>
+<!-- aandacht (fx.css): het lint dat jou roept en de rand van het scherm. Ze liggen los boven het spel en vangen geen tikken -->
+<div id="roep" class="hidden" role="status"></div>
+<div id="lijst" class="hidden" aria-hidden="true"></div>
 <!-- grote momenten (troef gespeeld, nieuwe ronde), het minispel en het podium -->
 <div id="moment" class="hidden" role="status"></div>
 <div id="mini" class="hidden"><div id="miniIn"></div></div>
@@ -207,20 +215,20 @@ function laadFout() {
   if (document.getElementById('laadFout')) return;
   var d = document.createElement('div');
   d.id = 'laadFout'; d.setAttribute('role', 'alert');
-  d.style.cssText = 'position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:1.5rem;background:#2b3a5c;color:#fdf6e8;text-align:center;font:1.1rem/1.4 system-ui,sans-serif';
+  d.style.cssText = 'position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:1.5rem;background:#0b767d;color:#ffffff;text-align:center;font:1.1rem/1.4 system-ui,sans-serif';
   d.innerHTML = '<div style="max-width:22rem;display:grid;gap:1rem"><div style="font-size:3rem" aria-hidden="true"><svg viewBox="0 0 24 24" width="56" height="56" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5a10 10 0 0 1 14 0M8 15.5a6 6 0 0 1 8 0M3 4l18 16"/><circle cx="12" cy="18.5" r=".8"/></svg></div><div><b>Het spel kon niet helemaal laden.</b><br>Controleer je internet en ververs de pagina.</div>'
-    + '<button onclick="location.reload()" style="font:inherit;font-weight:700;min-height:48px;border:0;border-radius:14px;padding:.7em 1.1em;background:#f0a34e;color:#2b3a5c;cursor:pointer">Pagina verversen</button></div>';
+    + '<button onclick="location.reload()" style="font:inherit;font-weight:700;min-height:48px;border:0;border-radius:14px;padding:.7em 1.1em;background:#e0205c;color:#ffffff;cursor:pointer">Pagina verversen</button></div>';
   document.body.appendChild(d);
 }
 </script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
-<script src="config.js?v=20" onerror="laadFout()"></script>
-<script src="regels.js?v=20" onerror="laadFout()"></script>
+<script src="config.js?v=21" onerror="laadFout()"></script>
+<script src="regels.js?v=21" onerror="laadFout()"></script>
 <!-- het minispel en het 3D-bord zijn extra: zonder deze bestanden speelt het spel gewoon door -->
-<script src="minispel.js?v=20"></script>
-<script src="game.js?v=20" onerror="laadFout()"></script>
-<script type="module" src="bord3d.js?v=20"></script>
+<script src="minispel.js?v=21"></script>
+<script src="game.js?v=21" onerror="laadFout()"></script>
+<script type="module" src="bord3d.js?v=21"></script>
 </body>
 </html>

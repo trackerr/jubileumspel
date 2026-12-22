@@ -27,12 +27,12 @@ window.SPEL = {
   specialHuur: [25, 50, 100, 200],     // huur bij 1-4 voertuigen in bezit
 
   groepen: {
-    A: { kleur: '#91b5cd', upgrade: 50 },
-    B: { kleur: '#99c0a5', upgrade: 50 },
-    C: { kleur: '#ecc66e', upgrade: 100 },
-    D: { kleur: '#f0a868', upgrade: 100 },
-    E: { kleur: '#e8776a', upgrade: 150 },
-    F: { kleur: '#b79ad1', upgrade: 150 }
+    A: { kleur: '#a0dffc', upgrade: 50 },
+    B: { kleur: '#66d493', upgrade: 50 },
+    C: { kleur: '#fde255', upgrade: 100 },
+    D: { kleur: '#fd9a4e', upgrade: 100 },
+    E: { kleur: '#f76c90', upgrade: 150 },
+    F: { kleur: '#a685e2', upgrade: 150 }
   },
 
   // 32 vakken, met de klok mee vanaf Start. De hoeken zijn 0, 8, 16 en 24.

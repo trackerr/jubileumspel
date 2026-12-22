@@ -3,8 +3,8 @@
   "short_name": "Jubileumspel",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#2b3a5c",
-  "theme_color": "#2b3a5c",
+  "background_color": "#0b767d",
+  "theme_color": "#0b767d",
   "icons": [
     {
       "src": "img/icoon-192.png",
