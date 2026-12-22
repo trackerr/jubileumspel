@@ -498,7 +498,7 @@ body.bezig .hoofd.gooi{animation:none}
   background:radial-gradient(circle at 50% 38%,#fff0 0 12%,#0b767d8c 60%),repeating-conic-gradient(from 0deg at 50% 38%,#17a3a2 0 9deg,#0b767d 0 18deg)}
 .ein{width:100%;max-width:460px;margin:auto;display:grid;gap:.8rem;text-align:center}
 .beker{height:min(18vh,140px);margin:auto;filter:drop-shadow(0 8px 10px #06373d66);animation:deinen 1.6s ease-in-out infinite alternate}
-.ein h2{font-size:clamp(2.3rem,10.5vw,3.2rem);font-weight:900;letter-spacing:-.025em;line-height:1.02;text-shadow:0 1px 0 var(--tafel-diep),0 2px 0 var(--tafel-diep),0 3px 0 var(--tafel-diep),0 4px 0 var(--tafel-diep),0 9px 16px #06373d80;overflow-wrap:anywhere}
+.ein h2{justify-self:center;background:var(--tafel-diep);border-radius:var(--r-l);padding:.16em .55em .2em;box-shadow:0 6px 16px #06373d59;font-size:clamp(2.3rem,10.5vw,3.2rem);font-weight:900;letter-spacing:-.025em;line-height:1.02;text-shadow:0 1px 0 var(--tafel-diep),0 2px 0 var(--tafel-diep),0 3px 0 var(--tafel-diep),0 4px 0 var(--tafel-diep),0 9px 16px #06373d80;overflow-wrap:anywhere}
 .ein p{justify-self:center;padding:.3em 1em;border-radius:14px;background:var(--tafel-diep);font-weight:600;text-wrap:balance}
 .podium{display:grid;grid-template-columns:1fr 1.15fr 1fr;gap:0;align-items:end;margin-top:.5rem}
 .trede{display:grid;min-width:0}
@@ -712,6 +712,18 @@ body.tv #tvNu{display:grid;gap:.5rem;position:absolute;left:0;right:0;bottom:0;p
   .hoofd,.zijknop{min-height:52px}
   .hoofd{font-size:1.2rem}
   .feesttafel{display:none}
+}
+/* liggende telefoon na "Toch zo doorgaan": het paneel blijft laag, zodat de spelers erboven zichtbaar blijven */
+@media (max-height:440px) and (min-aspect-ratio:1/1){
+  body:not(.tv) #onder{min-height:0;padding:8px 10px calc(8px + var(--b-o))}
+  body:not(.tv) #hand{position:absolute;right:10px;top:8px;margin:0;padding:0!important;gap:4px}
+  body:not(.tv) #hand .kaartje-troef{width:40px;height:38px;font-size:1.15rem}
+  body:not(.tv) #actie{gap:6px}
+  body:not(.tv) #actie .tekst{min-height:0;gap:1px}
+  body:not(.tv) #actie .tip{display:none}
+  body:not(.tv) .hoofd,body:not(.tv) .zijknop{min-height:46px}
+  body:not(.tv) #actie .sec.klein{min-height:36px;padding-block:.3rem}
+  body:not(.tv) .sp{min-height:34px}
 }
 /* liggende telefoon: vriendelijke hint over het hele scherm (niet in tv-stand, en weg na "Toch zo doorgaan") */
 #draai{display:none}

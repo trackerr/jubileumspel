@@ -261,7 +261,7 @@ function maakVakken(C, M) {
     V.strook = hoek ? null : { x: nx, y: V.d - R0 - m.strook, w: nw, h: m.strook };
     V.naam = { x: nx, y: na, w: nw, h: hoek ? m.naam : V.strook.y - 0.03 - na };
     // plek van de pion: op het stoepje voor het vak; op een achterste hoek op het open stuk van het vak zelf
-    V.pion = V.zij ? { y: OPPAD, x: V.x - buiten * (V.w / 2 + STOEP / 2 + 0.02), z: V.z + 0.2 } : hoek && kant > 1 ? { y: TOP, x: V.x + (kant === 2 ? 0.42 : 0), z: V.z + V.d / 2 - 0.2 } : { y: OPPAD, x: V.x, z: V.z + V.d / 2 + STOEP / 2 + 0.1 };
+    V.pion = V.zij ? { y: OPPAD, x: V.x - buiten * (V.w / 2 + STOEP / 2 + 0.02), z: V.z + 0.2 } : hoek && kant > 1 ? { y: TOP, x: V.x + (kant === 2 ? 0.42 : 0), z: V.z + V.d / 2 - 0.2 } : { y: OPPAD, x: V.x, z: V.z + V.d / 2 + STOEP / 2 + (kant === 2 ? 0.24 : 0.1) };
     return V;
   });
   const B = { lijst, N, M, hx: bx + M.ZB / 2, hz: bz + M.RD / 2, mx: bx - M.ZB / 2, mz: bz - M.RD / 2 };
